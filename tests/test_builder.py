@@ -1,6 +1,7 @@
 """End-to-end tests: each one drives the scripts the way an agent does, from the command line."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -721,8 +722,14 @@ class Locks(Case):
 
     def test_a_git_alias_does_not_hide_the_command(self):
         self.locked(("run", "git push"))
-        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
-        subprocess.run(["git", "-C", str(self.root), "config", "alias.sync", "!git fetch && git push"], check=True)
+        if shutil.which("git"):
+            subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+            subprocess.run(["git", "-C", str(self.root), "config", "alias.sync", "!git fetch && git push"], check=True)
+        else:  # the smallest images have no git: a stand-in that knows this one alias
+            self.write("bin/git", "#!/bin/sh\n[ \"$*\" = \"${*%alias.sync}alias.sync\" ] && echo '!git fetch && git push'\n")
+            (self.root / "bin/git").chmod(0o755)
+            self.addCleanup(os.environ.__setitem__, "PATH", os.environ["PATH"])
+            os.environ["PATH"] = "%s%s%s" % (self.root / "bin", os.pathsep, os.environ["PATH"])
         for command in ("git -c alias.p=push p origin main", "git config alias.p push && git p", "git sync", "git -c alias.x='!git push' x", "git -c ALIAS.zz=push zz",
                         "X=push git --config-env=alias.zz=X zz origin", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zz GIT_CONFIG_VALUE_0=push git zz",
                         "export GIT_CONFIG_GLOBAL=/tmp/x; git yy", "env GIT_CONFIG_GLOBAL=/tmp/x git yy", "git -c include.path=../x yy",
