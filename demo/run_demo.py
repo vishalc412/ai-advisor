@@ -113,9 +113,9 @@ step("The trial also means the old house rules are not needed: the model followe
      write={"CLAUDE.md": "# Northwind Freight\n\nThe rules for every coding agent are in AGENTS.md.\n",
             "AGENTS.md": "# Northwind Freight, for every coding agent\n\nA small rates service: code in app/, tests in "
                          "tests/, migrations in db/migrations/.\n"})
-step("Each 'never' becomes a lock, with every other way to the same result named up front.", [
+step("Each 'never' becomes a lock, together with the other common ways to the same result.", [
     record("lock", N, "--rule", "Never push to the remote", "--blocks", "run",
-           "--match", "git push,git send-pack,gh repo sync,gh pr merge",
+           "--match", "git push,git send-pack,git subtree push,gh repo sync,gh pr merge",
            "--outside", "branch protection on the remote"),
     record("lock", N, "--rule", "Never change the production data in db/prod", "--blocks", "change",
            "--match", "db/prod/**", "--outside", "the database account agents use is read-only"),
@@ -127,7 +127,7 @@ step("Priya still wants the locks, which a clean trial cannot promise. That goes
      "so AI Advisor weighs it before she gives her final word.", [
     record("decide", N, "--topic", "worth building", "--recommended", "no", "--chosen", "yes",
            "--effect", "Only the lock lines are written; the house rules the model already follows are left out"),
-    record("check", N, "D2", "--gain", "The three never rules hold in every coding agent, not only when the model "
+    record("check", N, "D2", "--gain", "The three never rules hold in every coding agent that can run a lock, not only when the model "
                                       "remembers them",
            "--risk", "A teammate without python3 is blocked on every tool call", "--likelihood", "low",
            "--undo", "easy: a person unlocks and builds again",
@@ -140,7 +140,7 @@ step("The 360 review, approved in Priya's words.",
             "house-rules: one shared section for every coding agent at Northwind, with three locks: no git push, "
             "no change to db/prod, no reading .env. The house rules on cents, ticket ids and tests are left out, "
             "because the model followed them without help in 2 of 2 runs. Done when a forbidden call is stopped in "
-            "each agent and ordinary work still passes.",
+            "each agent that can run a lock and ordinary work still passes.",
             "--words", "Yes, build it for Claude Code, Copilot, Codex, Gemini CLI and Cursor."))
 step("The gate opens.", record("gate", N))
 step("The source: three lines, one per lock, each traced to its lock.",

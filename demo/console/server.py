@@ -11,6 +11,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -21,6 +22,7 @@ import data  # noqa: E402
 
 DEMO = HERE.parent
 WORK = DEMO / ".workspace" / "console"
+BUSY = threading.Lock()  # every run starts by emptying the project copy, so one thing at a time
 
 
 def run_demo(phase=None):
@@ -51,10 +53,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/", "/index.html"):
             return self.send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         if self.path == "/api/demo":
-            transcript = run_demo()
-            if "error" in transcript:
-                return self.send(500, transcript)
-            return self.send(200, data.page_data(transcript, WORK))
+            with BUSY:
+                transcript = run_demo()
+                page = transcript if "error" in transcript else data.page_data(transcript, WORK)
+            return self.send(500 if "error" in page else 200, page)
         self.send(404, {"error": "not found"})
 
     def body(self):
@@ -64,10 +66,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/api/run":
             phase = int(self.body().get("phase", 5))
-            return self.send(200, run_demo(max(0, min(phase, 5))))
+            with BUSY:
+                result = run_demo(max(0, min(phase, 5)))
+            return self.send(200, result)
         if self.path == "/api/lock":
             command = str(self.body().get("command", ""))[:2000]
-            return self.send(200, data.check(WORK, command))
+            with BUSY:
+                result = data.check(WORK, command)
+            return self.send(200, result)
         self.send(404, {"error": "not found"})
 
     def log_message(self, *args):

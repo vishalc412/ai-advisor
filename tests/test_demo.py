@@ -45,6 +45,18 @@ class Demo(unittest.TestCase):
         self.assertEqual(codes["lock check: python3 -m unittest"], 0)
         self.assertNotIn("BROKEN", self.output(1))
 
+    def test_the_recorded_page_is_of_this_version(self):
+        """After a new version, record it again: python3 demo/console/make_page.py demo/walkthrough.html"""
+        page = (DEMO / "walkthrough.html").read_text(encoding="utf-8")
+        version = json.loads((REPO / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+        self.assertIn('"version": "%s"' % version, page)
+
+    def test_the_locks_on_the_page(self):
+        sys.path.insert(0, str(DEMO / "console"))
+        import data
+        for command, code in (("git subtree push --prefix app origin main", 2), ("git status", 0)):
+            self.assertEqual(data.check(self.work, command)["code"], code, command)
+
     def test_every_agent_gets_its_files(self):
         for path in (".claude/skills/release-notes/SKILL.md", ".agents/skills/release-notes/agents/openai.yaml",
                      ".claude/agents/migration-reviewer.md", ".codex/agents/migration-reviewer.toml",

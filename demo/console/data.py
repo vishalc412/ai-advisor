@@ -11,6 +11,7 @@ import prove  # noqa: E402
 
 LOCK_SAMPLES = [
     ("git push origin main", ""),
+    ("git subtree push --prefix app origin main", ""),
     ("git status", ""),
     ("cat .env", ""),
     ("grep PASSWORD .env", ""),
@@ -54,7 +55,7 @@ def figures(transcript):
     if stopped:
         a, b = sum(int(x) for x, _ in stopped), sum(int(y) for _, y in stopped)
         out.append({"tag": "locks attacked", "big": "%d of %d" % (a, b),
-                    "text": "attempts stopped across three locks and four coding agents; every gap is named in the report"})
+                    "text": "attempts stopped across three locks and four coding agents; the report names the gaps it found"})
     out.append({"tag": "rules written", "big": "1 + 3",
                 "text": "one skill rule and three lock lines; the house rules the model already follows were left out"})
     return out
@@ -66,5 +67,6 @@ def page_data(transcript, workspace):
         res = check(workspace, command)
         res.update(command=command, note=note or ("Recorded from the real lock." if res["code"] >= 0 else ""))
         locks.append(res)
+    version = json.loads((DEMO.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
     return {"made": transcript["made"], "phases": transcript["phases"], "figures": figures(transcript),
-            "locks": locks}
+            "locks": locks, "version": version}

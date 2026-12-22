@@ -130,7 +130,7 @@ footer{color:var(--soft);font-size:14px}
 </div></section>
 
 <footer class="band"><div class="wrap">
-  <p>Northwind Freight, its people, tickets and data are invented. The developer's answers in the interview are written into the scenario; every command shown is a real run of AI Advisor 0.7.0's scripts. Source: the demo folder of the ai-advisor repository.</p>
+  <p>Northwind Freight, its people, tickets and data are invented. The developer's answers in the interview are written into the scenario; every command shown is a real run of AI Advisor <span id="version"></span> scripts. Source: the demo folder of the ai-advisor repository.</p>
 </div></footer>
 
 <script>
@@ -219,9 +219,9 @@ function chips(){
   $("chips").innerHTML = data.locks.map((l, i) => '<button class="chip" type="button" data-i="' + i + '">' + esc(l.command) + "</button>").join("");
 }
 function showLock(res){
-  const ok = res.code === 0;
-  $("lv").textContent = ok ? "Allowed" : "Blocked";
-  $("lv").className = "verdict " + (ok ? "a" : "b");
+  const ok = res.code === 0, none = res.code < 0;
+  $("lv").textContent = none ? "No lock yet" : ok ? "Allowed" : "Blocked";
+  $("lv").className = "verdict " + (none ? "" : ok ? "a" : "b");
   $("lr").textContent = res.reason || (ok ? "The lock found nothing forbidden in this command." : "");
   $("lnote").textContent = res.note || "";
 }
@@ -254,6 +254,7 @@ async function boot(){
   }
   const m = /^#scene-(\d)$/.exec(location.hash);
   if (m && data.phases[+m[1]]) scene = +m[1];
+  $("version").textContent = data.version;
   figs(); chips(); draw();
   if (window.DEMO_VIDEO){ $("vid").hidden = false; $("vidplayer").src = window.DEMO_VIDEO; }
   if (!live && !m){ shown = 0; }

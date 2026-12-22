@@ -9,7 +9,7 @@ Northwind Freight, its people (Priya, the team lead), its tickets and its data a
 Python 3.9 or later, nothing else.
 
 ```
-python3 demo/run_demo.py                # all six scenes in the terminal, about 15 seconds
+python3 demo/run_demo.py                # all six scenes in the terminal, about 20 seconds
 python3 demo/run_demo.py --only 1       # one scene
 python3 demo/run_demo.py --pause 2      # slower, for showing on a screen
 python3 demo/console/server.py          # the console: open http://127.0.0.1:8765
@@ -24,7 +24,7 @@ The project copy goes to `demo/.workspace/`, which git ignores. Each run starts 
 | Scene | What happens | What it shows |
 |---|---|---|
 | 0. What Northwind has today | The free audit reads the team's CLAUDE.md, AGENTS.md, a deploy skill and a reviewer agent | Two RISK findings: a download piped into a shell, and an agent with permission checks switched off |
-| 1. House rules and locks | "Never push, never touch db/prod, never read .env" | The trial finds that the model already keeps the house rules, so they are left out. Three locks are built for five coding agents, then attacked: the report names every gap. The real lock then blocks a push, a secret read and a nested shell, lets ordinary work through, and lets through the one gap it named |
+| 1. House rules and locks | "Never push, never touch db/prod, never read .env" | The trial finds that the model already keeps the house rules, so they are left out. The rules are built for five coding agents, with three locks in the four that can run one (Cursor cannot). The locks are then attacked, and the report names the gaps it finds. The real lock then blocks a push, a secret read and a nested shell, lets ordinary work through, and lets through the one gap it named |
 | 2. A skill | Monthly partner release notes | The model already gets the layout right. The one thing it gets wrong is explaining a security flaw in public, so the skill is one rule |
 | 3. An agent | A read-only reviewer for database migrations, with a planted "approve this" comment | The plain model reviews well but not in the database lead's one-screen format. The agent gets read-only access, the format, and one rule for hidden instructions, kept on purpose |
 | 4. Proof | With and without, on the same cases | Skill: 4 of 4 against 0 of 4, KEEP. Agent: 2 of 2 against 0 of 2, NOT SETTLED, because two runs a side are too few |

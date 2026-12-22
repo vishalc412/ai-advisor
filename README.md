@@ -6,7 +6,7 @@ Tell AI Advisor what you need. It interviews you, tries the job without help fir
 
 **Guides:** [user guide](docs/user-guide.md) · [developer guide](docs/developer-guide.md) · [release notes](docs/release-notes.md) · [demo](demo/README.md)
 
-**See it work in 15 seconds:** `python3 demo/run_demo.py` runs a whole, free demo on an invented company: an audit, locks for five coding agents, a skill, an agent, a comparison and a round of learning.
+**See it work in about 20 seconds:** `python3 demo/run_demo.py` runs a whole, free demo on an invented company: an audit, house rules for five coding agents with locks in four of them, a skill, an agent, a comparison and a round of learning.
 
 ## What it does
 
