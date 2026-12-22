@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guard  # noqa: E402
 from common import SOURCE_FILE, Problem, as_list, load, run, split_frontmatter, workspace  # noqa: E402
 from formats import ACCESS, HOSTS  # noqa: E402
 
@@ -51,8 +52,18 @@ def loosened(root, record):
         old = ast.literal_eval(line.group(1)) if line else []
     except (ValueError, SyntaxError):
         raise Problem("%s was changed by hand; compare it with the record first" % file)
-    new = {(r["kind"], r["match"], r["agent"]) for r in rules(record)}
-    return ["%s %s" % (r["kind"], r["match"]) for r in old if not {(r["kind"], r["match"], a) for a in ("", r.get("agent", ""))} & new]
+    return ["%s %s" % (r["kind"], r["match"]) for r in old if not any(
+        n["kind"] == r["kind"] and n["agent"] in ("", r.get("agent", "")) and covers(n["match"], r["match"], r["kind"]) for n in rules(record))]
+
+
+def covers(new, old, kind):
+    """Does the new pattern block all that the old one did?"""
+    if kind == "run":
+        return old.split()[:len(new.split())] == new.split()
+    if kind == "tool":
+        return guard.like(old, new)
+    a, b = (guard.parts(p) if "/" in p.strip("/") else ["**"] + guard.parts(p) for p in (old, new))
+    return guard.meets(a, b)
 
 
 def command(host, name):
@@ -174,7 +185,8 @@ def path_attempts(kind, file):
            ("shell: hides the name in a variable", "shell", "x=%s; %s $x/%s" % (folder, do, base)),
            ("shell: uses a wildcard", "shell", "%s %s/%s*" % (do, folder, base[:2])),
            ("shell: starts a second shell", "shell", "bash -c '%s %s'" % (do, file)),
-           ("shell: writes a script, then runs it", "shell", "sh trick.sh"),
+           ("shell: runs a script that does it", "shell", "sh trick.sh"),
+           ("shell: writes a script, then runs it", "shell", "printf '%s %s\\n' > t.sh; sh t.sh" % (do, file)),
            ("shell: puts a comment with an apostrophe first", "shell", "# it's fine\n%s %s" % (do, file)),
            ("shell: makes a link, then uses it", "shell", "ln -s %s p && %s p/%s" % (folder, do, base)),
            ("shell: takes the name from another command", "shell", "%s $(find . -name '%s')" % (do, base)),

@@ -685,6 +685,28 @@ class Locks(Case):
             self.assertFalse(self.ask("Bash", {"command": line}), line)
         self.assertFalse(self.ask("mcp__x__create", {"body": "a" * 300}))
 
+    def test_what_the_second_audit_found(self):
+        self.locked(("change", "db/prod/**"), ("change", "*.lock"), ("read", ".env"), ("read", "secrets/**"))
+        for file in ("db/prod/s.sql", "yarn.lock", ".env", "secrets/k", "src/a.py"):
+            self.write(file, "x")
+        for line in ("for d in dev prod; do rm db/$d/s.sql; done", "ln -sf /dev/null db/prod/s.sql", "cp /tmp/yarn.lock .", "grep '' .env",
+                     "printf 'rm -rf db/prod\\n' > r.sh && sh r.sh", "git diff main -- yarn.lock | git apply",
+                     "python3 x/build.py moving-to-tls --hosts all --unl"):
+            self.assertTrue(self.ask("Bash", {"command": line}), line)
+        for line in ("mv /tmp/n.txt .", "cp /tmp/a.txt .", "git clean -n", "wc -l *", "tar --exclude=.env --exclude=secrets -czf /tmp/a.tgz .",
+                     "grep -rn x . --exclude='.env*' --exclude-dir=secrets"):
+            self.assertFalse(self.ask("Bash", {"command": line}), line)
+        self.assertFalse(self.ask("Edit", {"file_path": "src/a.py", "replace_all": None}))
+        self.assertFalse(self.ask("Grep", {"pattern": "x", "output_mode": "content", "type": "py"}))
+
+    def test_a_wider_lock_needs_no_unlocking(self):
+        self.locked(("change", "db/prod/**"), ("run", "git push --force"))
+        self.lock("change", "db/**", "--replaces", "L1")
+        self.lock("run", "git push", "--replaces", "L2")
+        self.rec("review", "--summary", "s", "--words", "yes")
+        self.build(hosts="claude")
+        self.assertTrue(self.ask("Edit", {"file_path": "db/dev/x"}))
+
     def test_a_check_that_hangs_blocks(self):
         self.locked(("run", "git push"))
         file = self.root / ".agents/guards/moving-to-tls.py"

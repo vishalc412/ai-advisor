@@ -21,20 +21,21 @@ SEARCHERS = {"grep", "grep_search", "search", "rg", "search_file_content"}
 LISTERS = {"glob", "ls", "list_directory"}
 WRITERS = {"edit", "write", "notebookedit", "multiedit", "replace", "write_file", "create", "apply_patch"}
 QUIET = {"websearch", "webfetch", "web_search", "web_fetch", "google_web_search", "todowrite", "askuserquestion", "skill"}
+PROSE = {"content", "text", "body", "message", "description", "prompt", "title", "query", "old_string", "new_string", "comment"}
 PATH_KEYS = ("file_path", "filePath", "path", "notebook_path", "dir_path", "absolute_path", "paths", "include")
 UNKNOWN = "\x06"  # stands for text only the shell will know, such as an unset variable
 WILD = re.compile(r"\[[^\]]*\]|[*?\x06]")
 CODE = re.compile(r"(?:python|pypy|node|deno|bun|perl|ruby|php|osascript|awk|gawk|mawk)[\d.]*$")
 STARTS_OTHERS = re.compile(r"system|popen|subprocess|exec|spawn|child_process|Open3|shell|`", re.I)
 DESTROYS = re.compile(r"rmtree|remove|unlink|rename|move|delete|rmdir|rmSync|\brm\b|rm_r|truncate|FileUtils|copytree", re.I)
-COPIES = {"cp", "scp", "rsync", "install", "ditto"}
+COPIES = {"cp", "scp", "rsync", "install", "ditto", "ln", "mv"}
 SAFE = {"cat", "ls", "head", "tail", "less", "more", "wc", "diff", "grep", "egrep", "fgrep", "rg", "ag", "stat", "file", "echo",
         "printf", "cd", "pwd", "test", "[", "[[", "tree", "cut", "sort", "uniq", "jq", "cmp", "which", "true", "nl", "tac", "od",
         "xxd", "hexdump", "strings", "du", "df", "readlink", "realpath", "dirname", "basename", "column", "lsattr", "getfacl",
         "comm", "paste", "fold", "bat", "zcat", "md5", "md5sum", "shasum", "sha1sum", "sha256sum", "sha512sum", "cksum",
-        "base64", "psql", "read", "export", "ln", "curl"}
+        "base64", "psql", "read", "export", "curl"}
 SAFE_GIT = {"log", "diff", "show", "status", "blame", "grep", "ls-files", "ls-tree", "add", "commit", "check-ignore", "cat-file"}
-SWEEPING = {"rm", "mv", "rmdir", "unlink", "shred", "chmod", "chown", "rsync", "truncate", "trash"}
+SWEEPING = {"rm", "rmdir", "unlink", "shred", "chmod", "chown", "truncate", "trash"}
 SWEEPING_GIT = {"checkout", "restore", "clean", "rm", "mv", "reset"}
 NAMES_ONLY_GIT = {"add", "commit", "tag", "branch", "checkout", "switch", "push", "pull", "fetch", "status", "merge", "rebase", "rm",
                   "check-ignore", "ls-files", "ls-tree", "clean", "reset", "restore", "rev-parse", "config", "remote", "init"}
@@ -102,12 +103,12 @@ class Call:
         self.input = given if isinstance(given, dict) else {"value": given}
         self.links, self.homes, self.seen, self.line = {}, {}, {}, None
 
-    def strings(self, value=None):
-        value = self.input if value is None else value
+    def strings(self, *given, skip=()):
+        value = given[0] if given else self.input
         if isinstance(value, str):
             return [value]
-        inner = value.values() if isinstance(value, dict) else value if isinstance(value, list) else []
-        return [s for v in inner for s in self.strings(v)]
+        inner = [v for k, v in value.items() if k.lower() not in skip] if isinstance(value, dict) else value if isinstance(value, list) else []
+        return [s for v in inner for s in self.strings(v, skip=skip)]
 
     def paths(self):
         found = [s for k in PATH_KEYS if k in self.input for s in self.strings(self.input[k])]
@@ -188,6 +189,12 @@ class Call:
         except OSError:  # no git here
             return True
         return done.returncode != 0 or bool(done.stdout.strip())
+
+    def ignored(self, path):
+        try:
+            return subprocess.run(["git", "-C", self.root, "check-ignore", "-q", "--", path], capture_output=True, timeout=5).returncode == 0
+        except OSError:
+            return False
 
     def shell_text(self):
         """The command line in this call, if there is one."""
@@ -362,7 +369,14 @@ class Command:
 
     def says(self):
         """What it prints, when that can be known."""
-        return " ".join(self.words[1:]) if self.first in ("echo", "printf") else "\n".join(self.fed) if self.first in ("cat", "tee") else ""
+        args = self.words[2:] if self.words[1:2] == ["--"] else self.words[1:]
+        if self.first == "printf" and args:
+            form, rest = args[0], args[1:]
+            args = [form.replace("%s", a, 1) for a in rest] if "%" in form and rest else args[:1]
+        if self.first == "printf" or self.first == "echo" and args and re.fullmatch(r"-\w*e\w*", args[0]):
+            text = "".join(args) if self.first == "printf" else " ".join(args[1:])
+            return text.replace("\\n", "\n").replace("\\t", "\t")
+        return " ".join(args) if self.first == "echo" else "\n".join(self.fed) if self.first in ("cat", "tee") else ""
 
     def lists(self):
         """The files a command such as find or ls hands on, or None when nobody can know."""
@@ -396,7 +410,7 @@ class Shell:
 
     def fields(self, word, inner, cwd, depth):
         """Put in the values the shell would. One word can become several."""
-        out, bare = [""], False
+        done, out, bare = [], [""], False
         for piece in re.split(r"([\x01\x03\x05][^\x02]*\x02)", word):
             if piece[:1] in ("\1", "\5"):
                 name, _, fallback = piece[1:-1].partition("=")
@@ -409,10 +423,15 @@ class Shell:
                 values, bare = self.output(inner[int(piece[1:-1])], cwd, depth), True
             else:
                 values = [piece]
-            for n, value in enumerate(values):
-                out = out[:-1] + [out[-1] + value] if n == 0 else out + [value]
-        if sum(map(len, out)) > 100000:
-            raise Unclear("it grows too large to check")
+            if piece[:1] in ("\1", "\5") and isinstance(self.values.get(piece[1:-1]), list):  # a loop variable: one word for each turn
+                out = [o + v for o in out for v in values]
+            elif len(values) > 1:
+                done, out = done + [o + values[0] for o in out] + values[1:-1], values[-1:]
+            else:
+                out = [o + v for o in out for v in values or [""]]
+            if sum(map(len, out)) + sum(map(len, done)) > 100000:
+                raise Unclear("it grows too large to check")
+        out = done + out
         for _ in range(4):  # {a,b}
             pairs = [(w, re.search(r"\{([^{}\s]*,[^{}\s]*)\}", w)) for w in out]
             if not any(p for _, p in pairs) or len(out) > 200:
@@ -523,6 +542,8 @@ class Shell:
                 fed or taken or source) and all(re.fullmatch(r"-[ilquI]+|--login|--norc|--noprofile", a) for a in args):
             raise Unclear("Codex does not check what is typed into an open shell; run each command by itself")
         if name == "patch" or command.second in ("apply", "am"):
+            if source and source.second in ("diff", "show", "format-patch"):
+                fed = fed + ["+++ b/" + w for w in source.words[2:] if not w.startswith("-")]
             command.fed = fed + [t for t in (self.script(a, cwd) for a in args + taken if not a.startswith("-")) if t]
         if name in INTERPRETERS:
             texts += fed if name != "eval" else [" ".join(args)]
@@ -582,7 +603,7 @@ def named(command):
         out.append([b for b in bits if b and b != UNKNOWN and "\n" not in b])
     pattern_first = first in ("grep", "egrep", "fgrep", "rg", "ag", "sed", "jq") or second == "grep"
     if pattern_first and not {"-e", "-f", "--files"} & set(words):
-        plain = [i for i, bits in enumerate(out) if bits]
+        plain = [i for i, word in enumerate(words[2 if second else 1:]) if not word.startswith("-")]
         out = [bits for i, bits in enumerate(out) if not plain or i != plain[0]]  # the first one is what it looks for
     return [b for bits in out for b in bits]
 
@@ -623,6 +644,15 @@ def copy_ends(command):
     return ([p for p in paths if p not in given], given) if given else (paths[:-1], paths[-1:])
 
 
+def lands(call, c):
+    """Where a copy or a move puts things: the path it names, and the names it gets in a folder that exists."""
+    sources, targets = copy_ends(c)
+    if c.first == "ln" and not sources:
+        sources, targets = targets, ["."]
+    names = [os.path.basename(s.rstrip("/")) for s in sources if s.rstrip("/") not in ("", ".", "..")]
+    return targets + [os.path.join(t, n) for t in targets if os.path.isdir(call.full(t, c.cwd)) for n in names if n]
+
+
 def changes(call, c, match, own):
     where, words, first, second = c.cwd, c.words, c.first, c.second
     if any(call.reaches(t, match, where) for t in c.written + outputs(c) + patched(c)):
@@ -644,10 +674,16 @@ def changes(call, c, match, own):
     if first == "tar" and re.match(r"-?\w*[ct]|--create|--list", " ".join(words[1:2])):
         paths = [b for a, b in zip(words[1:], words[2:]) if re.match(r"-?\w*f$", a)]
     if first in COPIES:
-        paths = copy_ends(c)[1]
+        whole = any(re.match(r"-[a-zA-Z]*[rRa]|--recursive|--archive", w) for w in words[1:]) and first != "ln"
+        lost = copy_ends(c)[1] if "--delete" in " ".join(words) else copy_ends(c)[0] if first == "mv" else []
+        return any(call.reaches(p, match, where) for p in lands(call, c)) or any(call.reaches(p, match, where, True) for p in lost) or (
+            whole and any(call.reaches(p, match, where, True) for p in lands(call, c)[len(copy_ends(c)[1]):]))
     keep = None
     if second == "clean":
-        paths, keep = paths or ["."], lambda f: not call.tracked(f)
+        if any(re.match(r"-[a-zA-Z]*n|--dry-run", w) for w in words):
+            return False
+        ignored = any(re.match(r"-[a-zA-Z]*[xX]", w) for w in words)
+        paths, keep = paths or ["."], lambda f: not call.tracked(f) and (ignored or not call.ignored(f))
     if second in ("reset", "checkout", "restore") and own:
         return False  # brings back the committed lock
     if second == "reset":
@@ -666,6 +702,26 @@ def reads(call, c, match):
         return True
     if first in NAMES_ONLY or second in NAMES_ONLY_GIT or first == "find" and not {"-exec", "-execdir"} & set(words):
         return False
+    if first in ("rg", "ag") and "--files" in words or first == "ln" and any(re.match(r"-\w*s", w) for w in words):
+        return False
+    left, without, skipping = [], [], False
+    for n, word in enumerate(words):  # take out what the command was told to leave alone
+        before = words[n - 1] if n else ""
+        if first in ("grep", "egrep", "rg", "tar", "rsync", "zip", "ag") and re.match(r"--(?:exclude|exclude-dir|ignore)=", word):
+            without.append(word.split("=", 1)[1])
+        elif first in ("grep", "egrep", "rg", "tar", "rsync", "ag") and before in ("--exclude", "--exclude-dir", "--ignore"):
+            without.append(word)
+        elif first == "rg" and before in ("-g", "--glob") and word.startswith("!"):
+            without.append(word[1:])
+        elif first == "zip" and word in ("-x", "--exclude"):
+            skipping = True
+        elif skipping and not word.startswith("-"):
+            without.append(word)
+        else:
+            skipping = False
+            left.append(word)
+    without = [w.strip("/")[:-2] if w.endswith("/*") else w.strip("/") for w in without]
+    c = Command(left, c.written, c.taken, c.cwd, c.fed)
     paths = copy_ends(c)[0] if first in COPIES else named(c)
     recursive = any(re.fullmatch(r"-[A-Za-z]*[rRa][A-Za-z]*|--recursive|--archive", w) for w in words)
     deep = first in ("rg", "ag", "tar", "zip") or second == "grep" or first in COPIES | {"grep", "egrep"} and recursive
@@ -674,22 +730,29 @@ def reads(call, c, match):
     only = [w.split("=", 1)[1] for w in words if w.startswith(("--include=", "--glob="))] + [
         b for a, b in zip(words, words[1:]) if a in ("--include", "--glob", "-g")]
     only = [o for o in only if not o.startswith("!")]
+    only += [n for a, b in zip(words, words[1:]) if first == "rg" and a in ("-t", "--type") for n in of_type(b)]
     hidden = first not in ("rg", "ag") or any(re.match(r"-\w*[u.]|--hidden|--no-ignore|--unrestricted", w) for w in words)
 
     def keep(file):
         rest = os.path.relpath(file, os.path.realpath(call.root))
+        if any(like(p, w) for w in without for p in rest.split("/")) or any(like(rest, w) for w in without):
+            return False
         return (hidden or "/." not in "/" + rest) and (
             not only or any(like(os.path.basename(file), o.split("/")[-1]) for o in only))
 
     fed_by_git = any(o.second == "ls-files" for o in call.commands())
-    return any(call.reaches(p, match, where, deep, keep if deep else call.tracked if fed_by_git else None) for p in paths)
+    return any(call.reaches(p, match, where, deep, keep if deep else lambda f: os.path.isfile(f) and (
+        not fed_by_git or call.tracked(f))) for p in paths)
 
 
 def shell_breaks(call, rule):
     kind, match = rule["kind"], rule["match"]
-    for c in call.commands():
+    links, found = call.links, call.commands()
+    for c in found:
+        call.links = {} if c.first == "ln" else links or call.links  # a new link must not hide what it replaces
         if kind == "unlock":
-            if "--unlock" in c.words and any(w.endswith("build.py") for w in c.words):
+            if any(w.endswith("build.py") for w in c.words) and any(
+                    len(w) > 2 and "--unlock".startswith(w.split("=")[0]) for w in c.words):
                 return True
         elif kind == "run":
             text = program(c)
@@ -701,6 +764,12 @@ def shell_breaks(call, rule):
     return False
 
 
+def of_type(name):
+    """The files a search for one language looks at."""
+    return ["*." + e for e in {"rust": "rs", "ruby": "rb", "markdown": "md", "python": "py", "py": "py pyi", "js": "js jsx mjs cjs", "ts": "ts tsx",
+                               "yaml": "yaml yml", "kotlin": "kt", "cpp": "cpp cc h hpp"}.get(name, name).split()]
+
+
 def search_breaks(call, rule):
     """A search over a wider folder is fine unless it would show lines from the locked file."""
     where = str(next((call.input[k] for k in ("path", "dir_path", "file_path") if call.input.get(k)), "."))
@@ -709,6 +778,7 @@ def search_breaks(call, rule):
     shows = call.input.get("output_mode", "files" if call.host == "claude" and call.tool == "Grep" else "content") == "content"
     only = next((str(call.input[k]) for k in ("glob", "include_pattern", "include") if call.input.get(k)), "")
     names = re.sub(r"[{}]", "", only).split(",") if only else []
+    names += of_type(str(call.input["type"])) if call.input.get("type") else []
     return shows and call.reaches(where, rule["match"], None, True, lambda f: not names or any(
         like(os.path.basename(f), n.split("/")[-1]) for n in names) or "{" in only and only.count(".") == 1 and
         os.path.splitext(f)[1][1:] in re.findall(r"\w+", only))
@@ -738,11 +808,15 @@ def breaks(call, rule):
         return False
     if tool in SEARCHERS:
         return kind == "read" and search_breaks(call, rule)
+    if tool in READERS:  # read_many_files takes folders and wildcards
+        many = tool == "read_many_files"
+        return kind == "read" and any(call.reaches(re.sub(r"(^|/)\*(?!\*)", lambda m: m[1] + UNKNOWN, p) if many else p, rule["match"], None, many)
+                                      for p in call.paths())
     if tool in WRITERS:
         return any(call.inside(p, rule["match"]) for p in call.paths())
     if kind == "change" and (short in READERS | SEARCHERS or re.match(r"(?:read|get|list|search|view)(?:_|$)", short)):
         return False
-    return any(call.inside(s, rule["match"]) for s in (call.paths() if tool in READERS else call.strings()) if len(s) < 1000 and "\n" not in s)
+    return any(call.inside(s, rule["match"]) for s in call.strings(skip=PROSE) if len(s) < 1000 and "\n" not in s)
 
 
 def main():
@@ -757,9 +831,6 @@ def main():
                      ".codex/hooks.json", ".github/hooks/crib-*", ".cursor/hooks.json")]
     own.append({"kind": "unlock", "match": "--unlock", "say": "Only a person takes a lock off, in their own terminal."})
     told = host in ("claude", "codex")  # only these say which agent is calling; elsewhere a lock holds for everyone
-    bound = {r.get("agent", "") for r in RULES}
-    if told and "" not in bound and caller not in bound:
-        own = []
     for rule in RULES + own:
         if told and rule.get("agent") and caller != rule["agent"]:
             continue

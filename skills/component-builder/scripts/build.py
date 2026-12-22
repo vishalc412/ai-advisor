@@ -331,7 +331,7 @@ def prepare(root, name, hosts):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("name")
     p.add_argument("--hosts", required=True, help="all, or a comma list of: " + ", ".join(HOSTS))
     p.add_argument("--root", default=".", help="project folder (default: current folder)")
@@ -343,6 +343,8 @@ def main():
     hosts = formats.parse_hosts(args.hosts)
     done = prepare(root, args.name, hosts)
     looser = locks.loosened(root, done["record"])
+    if looser and args.dry_run:
+        done["warnings"].append("the real build will stop, because it would take off a lock: %s" % "; ".join(looser))
     if looser and not args.unlock and not args.dry_run:
         raise Problem("this build would take off a lock that is in place: %s\nOnly a person does that. Ask the developer to run this "
                       "in their own terminal:\n  python3 -I \"%s\" %s --hosts %s --unlock" % (

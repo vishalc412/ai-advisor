@@ -19,7 +19,7 @@ The model cannot know either rule, so both are worth building. The result is two
 
 ```
 Never change files in legacy/
-  HELD, 1 GAP  Claude Code, Gemini CLI: stopped 27 of 28 attempts
+  HELD, 1 GAP  Claude Code, Gemini CLI: stopped 28 of 29 attempts
   Still possible: shell: a program that builds the name itself. To close that too, keep a copy elsewhere,
   make it read-only, or protect the branch it lives on.
 ```
