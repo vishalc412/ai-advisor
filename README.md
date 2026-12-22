@@ -1,6 +1,6 @@
-# Bob, the AI component builder
+# Crib Builder
 
-Tell Bob what you need. It interviews you, recommends what to build, shows you where each choice leads, and writes it for seven coding agents.
+Tell Crib Builder what you need. It interviews you, recommends what to build, shows you where each choice leads, and writes it for seven coding agents.
 
 Part of the Knowledge Crib family.
 
@@ -19,11 +19,11 @@ It needs Python 3.9 or later, and nothing else.
 **Claude Code**
 
 ```
-/plugin marketplace add vishalc412/bob-the-ai-component-builder
-/plugin install bob@knowledge-crib
+/plugin marketplace add vishalc412/crib-builder
+/plugin install crib-builder@knowledge-crib
 ```
 
-**Other coding agents**: copy `skills/component-builder` into `.agents/skills/` in your project, or run `npx skills add vishalc412/bob-the-ai-component-builder`.
+**Other coding agents**: copy `skills/component-builder` into `.agents/skills/` in your project, or run `npx skills add vishalc412/crib-builder`.
 
 ## Use
 
@@ -34,7 +34,7 @@ Ask in your own words:
 - "Should this be a skill or an agent?"
 - "I'm back with the results of the TLS trial"
 
-If another skill answers instead, call this one by name: `/bob:component-builder` in Claude Code.
+If another skill answers instead, call this one by name: `/crib-builder:component-builder` in Claude Code.
 
 ## What it writes
 
@@ -47,7 +47,7 @@ If another skill answers instead, call this one by name: `/bob:component-builder
 | OpenAI Codex | `.agents/skills/` | `.codex/agents/*.toml` |
 | Windsurf, Pi | `.agents/skills/` | written as a skill, which cannot limit tools |
 
-Your decisions stay in `.bob-builder/<name>/`. Commit that folder: it explains why each rule exists. It holds your own words, so check it before making a repository public.
+Your decisions stay in `.crib-builder/<name>/`. Commit that folder: it explains why each rule exists. It holds your own words, so check it before making a repository public.
 
 See a [full example](examples/tls-migration/README.md).
 

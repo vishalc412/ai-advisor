@@ -1,5 +1,5 @@
 {
-  "name": "bob",
+  "name": "crib-builder",
   "version": "0.1.0",
   "description": "Interviews you, recommends a skill, agent or something simpler, weighs every choice you make, and builds it for seven coding agents.",
   "author": { "name": "Vishal Chawla" },

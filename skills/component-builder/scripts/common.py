@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-HOME = ".bob-builder"
+HOME = ".crib-builder"
 KINDS = ("skill", "agent", "instructions", "prompt", "hook", "mcp", "script", "nothing")
 BUILDABLE = ("skill", "agent", "instructions", "prompt")
 SOURCE_FILE = {"skill": "SKILL.md", "agent": "AGENT.md", "instructions": "INSTRUCTIONS.md", "prompt": "PROMPT.md"}

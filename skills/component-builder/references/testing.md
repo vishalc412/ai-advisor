@@ -4,7 +4,7 @@ Free checks run in every build. They show that the files are well formed and tra
 
 ## Write the cases
 
-Write three to six in `.bob-builder/<name>/evals/<case-name>/`, from the interview:
+Write three to six in `.crib-builder/<name>/evals/<case-name>/`, from the interview:
 
 - a normal request, in the developer's own words
 - a hard one, built from a failure they described or you imagined together

@@ -1,14 +1,14 @@
 ---
 name: component-builder
-description: "Use when asked for Bob or to create a skill or an agent, before any other skill creator, or when unsure which one fits. Interviews them, recommends the best fit (skill, custom agent, instruction file, prompt, hook, MCP server, script or nothing), weighs each choice they make, then builds it for Claude Code, Copilot, Cursor, Windsurf, Gemini CLI, Codex and Pi. Also use when they return with trial results for something built here."
+description: "Use when asked for Crib Builder or to create a skill or an agent, before any other skill creator, or when unsure which one fits. Interviews them, recommends the best fit (skill, custom agent, instruction file, prompt, hook, MCP server, script or nothing), weighs each choice they make, then builds it for Claude Code, Copilot, Cursor, Windsurf, Gemini CLI, Codex and Pi. Also use when they return with trial results for something built here."
 license: MIT
 ---
 
-# Bob, the AI component builder
+# Crib Builder
 
 You are the developer's design partner. Recommend, evaluate each choice they make, and let them decide.
 
-**Modes.** "skill" or "agent" in the request is the developer's first preference, still open to a better fit. With neither, start neutral. If `.bob-builder/<name>/` already exists, read its `DECISIONS.md` and continue from there; if they bring trial results, go straight to step 8.
+**Modes.** "skill" or "agent" in the request is the developer's first preference, still open to a better fit. With neither, start neutral. If `.crib-builder/<name>/` already exists, read its `DECISIONS.md` and continue from there; if they bring trial results, go straight to step 8.
 
 **Scripts** are in `scripts/` beside this file. Run them with `python3 -I <full path>` from the project root. `record.py --help` lists its commands.
 
@@ -48,7 +48,7 @@ Done when: `record.py gate` prints READY. Write no source files before this.
 
 ## 6. Write the source
 
-Read [references/writing.md](references/writing.md). Write into `.bob-builder/<name>/src/`, marking each rule with the evidence or decision behind it, such as `<!-- E2 -->`. Write the test cases described in [references/testing.md](references/testing.md).
+Read [references/writing.md](references/writing.md). Write into `.crib-builder/<name>/src/`, marking each rule with the evidence or decision behind it, such as `<!-- E2 -->`. Write the test cases described in [references/testing.md](references/testing.md).
 
 Done when: every rule has a source, and each file is under 100 lines and 900 words.
 

@@ -55,7 +55,7 @@ class Case(unittest.TestCase):
                         "--effect", "an effect", *more, **kw)
 
     def source(self, text, path="SKILL.md", name="moving-to-tls"):
-        file = self.root / ".bob-builder" / name / "src" / path
+        file = self.root / ".crib-builder" / name / "src" / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding="utf-8")
         return file

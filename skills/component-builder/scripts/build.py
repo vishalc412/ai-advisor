@@ -167,7 +167,7 @@ def render(record, files, warning, hosts):
 
 def merge_block(existing, name, text):
     """Replace or append only this record's own section of a shared instruction file."""
-    start, end = "<!-- bob-builder:%s:start -->" % name, "<!-- bob-builder:%s:end -->" % name
+    start, end = "<!-- crib-builder:%s:start -->" % name, "<!-- crib-builder:%s:end -->" % name
     block = "%s\n%s\n%s" % (start, text.strip(), end)
     if existing.count(start) != existing.count(end) or existing.count(start) > 1:
         raise Problem("AGENTS.md has damaged markers for %s; repair them by hand" % name)
