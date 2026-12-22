@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (KINDS, PART_KINDS, STANDARDS, Problem, as_list, home, ids_in, in_round, load, run, save, valid_name,  # noqa: E402
+from common import (KINDS, PART_KINDS, STANDARDS, Problem, as_list, home, ids_in, in_round, load, run, save, spelled_out, valid_name,  # noqa: E402
                     workspace)
 
 EVIDENCE = ("said", "repo", "doc", "example", "failure", "assumption")
@@ -108,6 +108,8 @@ def cited(root, name):
 
 def status(record, used):
     """Judge only what the source relies on; an assumption that no rule uses any more does not count."""
+    if record["kind"] == "hook" and all(lock["blocks"] == "nothing" for lock in record.get("locks", [])):
+        return "NO LOCKS: nothing is held by a machine now"
     if record["kind"] == "hook":
         return "LOCKS ONLY: what held is in LOCKS.md. Try one forbidden request in a real session before relying on it"
     rejected = [e["id"] for e in record["evidence"] if e["result"] == "rejected" and used and e["id"] in used]
@@ -276,7 +278,7 @@ def new_lesson(root, record, args):
 
 
 def new_lock(record, args):
-    match = as_list(args.match)
+    match = [one for item in as_list(args.match) for one in spelled_out(item)]
     if args.blocks == "nothing":
         if match or not args.outside.strip():
             raise Problem("--blocks nothing takes no --match, and needs --outside: what does this rest on instead?")
@@ -421,6 +423,8 @@ def main():
             raise Problem("only a bundle has parts; first decide what to build with --builds bundle")
         item = {"id": valid_name(args.part)}
         parts = [p for p in record.get("parts", []) if p["name"] != args.part]
+        if args.remove and len(parts) == len(record.get("parts", [])):
+            raise Problem("there is no part %s; the parts are: %s" % (args.part, ", ".join(p["name"] for p in parts) or "none yet"))
         record["parts"] = parts if args.remove else parts + [{"name": args.part, "kind": args.kind, "job": args.job}]
     elif args.action == "ask":
         item = {"id": next_id("Q", record["questions"]), "text": args.text, "answer": None}

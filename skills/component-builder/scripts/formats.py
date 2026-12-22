@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import Problem, as_list, quoted, run  # noqa: E402
+from common import OLD_NAMES, Problem, as_list, plain_name, quoted, read_text, run  # noqa: E402
 
 DATA = json.loads((Path(__file__).resolve().parent / "hosts.json").read_text(encoding="utf-8"))
 HOSTS = DATA["hosts"]
@@ -25,6 +25,9 @@ AGENT_FIELDS = {"name", "description", "access", "model", "effort", "max-turns",
     "model-" + h for h, d in HOSTS.items() if d["agent"]}
 SKILL_FIELDS = {"invocation", "display-name", "short-description"}  # read by the builder, never copied as they are
 READS_AGENTS_MD = {"copilot", "cursor", "windsurf", "codex", "pi"}
+
+
+ALONE = {"claude": "CLAUDE.md", "gemini": "GEMINI.md", "copilot": ".github/copilot-instructions.md"}  # read by one coding agent only
 
 
 def parse_hosts(value):
@@ -74,8 +77,9 @@ def agent_file(host, fields, body):
         if access != "all":
             head.append("sandbox_mode = %s" % quoted("read-only" if access == "read" else "workspace-write"))
         safe = body.replace("\\", "\\\\").replace('"""', '""\\"')
+        safe = re.sub("[\x00-\x08\x0b-\x1f\x7f]", lambda m: "\\u%04x" % ord(m[0]), safe)
         return "\n".join(head) + '\ndeveloper_instructions = """\n%s"""\n' % (safe if safe.endswith("\n") else safe + "\n")
-    head = ["name: %s" % name, "description: %s" % description]
+    head = ["name: %s" % plain_name(name), "description: %s" % description]
     if style == "cursor":
         head += ["readonly: true"] if access == "read" else []
     else:
@@ -136,7 +140,39 @@ def openai_yaml(name, fields):
     return "\n".join(out) + "\n"
 
 
+def has_section(file, name):
+    """Does this shared file hold this component's text from an earlier build?"""
+    text = read_text(file) if file.is_file() else ""
+    return any("<!-- %s:%s:start -->" % (tool, name) in text for tool in ("ai-advisor", *OLD_NAMES))
+
+
 def instruction_files(root, name, text, patterns, hosts):
+    """Return (whole files, sections for shared files, notes). An earlier copy of the text elsewhere is never left to contradict it."""
+    whole, shared, notes = placed(root, name, text, patterns, hosts)
+    shared = {path: [section] for path, section in shared.items()}
+    for path, host in [("AGENTS.md", None)] + [(p, h) for h, p in ALONE.items()]:
+        if any(n == name for n, _ in shared.get(path, [])) or not has_section(Path(root) / path, name):
+            continue
+        if host in hosts:  # it reads the text from its new place
+            shared.setdefault(path, []).append((name, None))
+        else:
+            shared.setdefault(path, []).append((name, limited(text, patterns)))
+            notes.append("%s still holds this text from an earlier build, so it was brought up to date too" % path)
+    return whole, shared, notes
+
+
+def limited(text, patterns):
+    """For a file that is always loaded: say in words which files the text is about."""
+    return "_Applies only to: %s_\n\n%s" % (", ".join("`%s`" % p for p in patterns), text) if patterns else text
+
+
+def sections(file):
+    """The names of the components that have text in this shared file."""
+    text = read_text(file) if file.is_file() else ""
+    return {n for n in re.findall(r"<!-- (?:%s):([\w-]+):start -->" % "|".join(("ai-advisor", *OLD_NAMES)), text)} - {"shared-instructions"}
+
+
+def placed(root, name, text, patterns, hosts):
     """Return (whole files, sections for shared files, notes), keeping one copy of the text wherever possible."""
     whole, shared, notes, left = {}, {}, [], set(hosts)
     if patterns:
@@ -152,21 +188,21 @@ def instruction_files(root, name, text, patterns, hosts):
         if left:
             notes.append("%s: cannot limit instructions to some files here, so they load every time" %
                          ", ".join(HOSTS[h]["label"] for h in hosts if h in left))
-            text = "_Applies only to: %s_\n\n%s" % (", ".join("`%s`" % p for p in patterns), text)
+            text = limited(text, patterns)
     if not left:
         return whole, shared, notes
     has = {f: (Path(root) / f).is_file() for f in ("AGENTS.md", "CLAUDE.md")}
-    alone = {"claude": "CLAUDE.md", "gemini": "GEMINI.md", "copilot": ".github/copilot-instructions.md"}
+    alone = ALONE
     if len(left) == 1 and not has["AGENTS.md"] and left <= set(alone):
         shared[alone[left.pop()]] = (name, text)
         return whole, shared, notes
-    if left == {"claude"} and has["CLAUDE.md"]:
+    if left == {"claude"} and has["CLAUDE.md"] and not has_section(Path(root) / "AGENTS.md", name):
         shared["CLAUDE.md"] = (name, text)
         return whole, shared, notes
     shared["AGENTS.md"] = (name, text)
     for host, path, line in (("claude", "CLAUDE.md", "@AGENTS.md"), ("gemini", "GEMINI.md", "@./AGENTS.md")):
         file = Path(root) / path
-        existing = file.read_text(encoding="utf-8") if file.is_file() else ""
+        existing = read_text(file) if file.is_file() else ""
         if host in left and (line not in existing or ":shared-instructions:start -->" in existing):
             shared[path] = ("shared-instructions", line)
     if shared.keys() & {"CLAUDE.md", "GEMINI.md"}:

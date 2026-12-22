@@ -1,6 +1,6 @@
 {
   "name": "ai-advisor",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Interviews you, tries the job without help first, builds only what the model gets wrong, turns \"never\" into locks and attacks them, for seven coding agents.",
   "author": { "name": "Vishal Chawla" },
   "license": "MIT",

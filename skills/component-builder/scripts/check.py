@@ -37,7 +37,7 @@ def overlap(one, two):
 
 def as_text(data):
     try:
-        return data.decode("utf-8")
+        return data.decode("utf-8-sig")
     except UnicodeDecodeError:
         return None
 
@@ -175,6 +175,7 @@ def main():
     p.add_argument("--max-words", type=int, default=MAX_WORDS)
     args = p.parse_args()
     path, limits = Path(args.path).resolve(), (args.max_lines, args.max_words)
+    path = path.parent if path.name == "SKILL.md" else path
     if path.is_dir():
         return report(*lint_skill(read_folder(path), path.name, descriptions(path.parent), limits))
     if not path.is_file():
