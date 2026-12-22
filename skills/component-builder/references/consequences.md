@@ -55,7 +55,7 @@ Your agent's own safety rules still apply. No answer here can switch them off.
 
 Before building, look at all the choices together, because two safe choices can be unsafe in combination:
 
-1. **What you will get**: three sentences, with one example of it being used.
+1. **What we agreed**: three to five sentences on who it is for, what it does, what it must never do and how you will know it works, with one example of it being used. This is the summary to save.
 2. **Regret check**: imagine it is three months later and this was dropped. Give the two most likely reasons, and which choice each one traces back to.
 3. **Overrides**: each one, with the risk they accepted.
 4. **Assumptions**: each untested one, and how the first trial will test it.

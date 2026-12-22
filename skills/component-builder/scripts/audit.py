@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Review the skills, agents and instruction files a project already has. Free, offline, changes nothing."""
+import argparse
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check  # noqa: E402
+from common import HOME, Problem, lines_outside_code, run, split_frontmatter  # noqa: E402
+
+SKILL_HOMES = (".claude/skills", ".agents/skills", ".github/skills", ".cursor/skills", ".gemini/skills", "skills")
+AGENTS = (".claude/agents/**/*.md", ".github/agents/*.md", ".cursor/agents/*.md", ".gemini/agents/*.md",
+          ".codex/agents/*.toml")
+INSTRUCTIONS = (".claude/CLAUDE.md", ".github/copilot-instructions.md", ".github/instructions/**/*.instructions.md",
+                ".claude/rules/**/*.md", ".cursor/rules/**/*.mdc", ".cursorrules", ".windsurf/rules/*.md")
+ANYWHERE = ("CLAUDE.md", "AGENTS.md", "GEMINI.md")
+SKIP = {".git", "node_modules", "vendor", "dist", "build", ".venv", "venv", HOME}
+SKILL_LIMITS = (500, 5000)  # the Agent Skills guidance; this tool's own builds stay under 100 lines
+INSTRUCTION_LINES = 200     # Claude Code's guidance for CLAUDE.md
+VAGUE = re.compile(r"best practices?|clean code|high[- ]quality|production[- ]ready|world[- ]class|be careful|"
+                   r"as appropriate|handle errors properly", re.I)
+PATH = re.compile(r"`((?:[\w.-]+/)+[\w-]+\.\w{1,5})`")
+IMPORT = re.compile(r"(?:^|\s)@((?:\.{0,2}/)?[\w./-]+\.md)\b")
+RISK, FIX, IMPROVE = "RISK", "FIX", "IMPROVE"
+
+
+def risks(text):
+    found = [(RISK, why) for pattern, why in check.DANGER if pattern.search(text)]
+    return found + ([(RISK, "contains hidden Unicode characters")] if check.HIDDEN.search(text) else [])
+
+
+def vague(text):
+    found = ["line %d" % n for n, line in lines_outside_code(text) if VAGUE.search(line)]
+    return [(IMPROVE, "general advice the model already has (%s); replace it with your own rule or delete it"
+             % ", ".join(found[:5]))] if found else []
+
+
+def audit_skill(root, folder):
+    files = check.read_folder(folder)
+    errors, warnings = check.lint_skill(files, folder.name, limits=SKILL_LIMITS)
+    texts = [t for t in map(check.as_text, files.values()) if t]
+    found = [f for t in texts for f in risks(t)]
+    found += [(FIX, e) for e in errors if not any(e.endswith(why) for _, why in found)]
+    found += [(IMPROVE, w) for w in warnings] + vague(check.as_text(files.get("SKILL.md", b"")) or "")
+    if not (folder / "evals").is_dir() and not any(
+            p.is_dir() for p in (root / HOME / folder.name / "evals", root / "evals")):
+        found.append((IMPROVE, "has no test cases, so nobody can tell whether a change helps or hurts"))
+    return found
+
+
+def audit_agent(path, text):
+    found = risks(text)
+    if path.suffix == ".toml":
+        if not re.search(r"^description\s*=", text, re.M):
+            found.append((FIX, "has no description, so nothing says when to use it"))
+        if not re.search(r"^sandbox_mode\s*=", text, re.M):
+            found.append((IMPROVE, "sets no sandbox_mode, so it gets the session's access"))
+        return found + vague(text)
+    fields, body = split_frontmatter(text)
+    description = fields.get("description", "")
+    if not description:
+        found.append((FIX, "has no description, so nothing says when to use it"))
+    elif not check.TRIGGER.search(description):
+        found.append((IMPROVE, "description never says when to use it"))
+    if fields.get("permissionMode") == "bypassPermissions":
+        found.append((RISK, "runs with permission checks switched off"))
+    if ".cursor" in path.parts:
+        if fields.get("readonly") != "true":
+            found.append((IMPROVE, "is not read-only; add readonly: true if it only reviews"))
+    elif fields.get("tools", "*").strip("[]\"' ") == "*" and not fields.get("disallowedTools"):
+        found.append((IMPROVE, "can use every tool; list only the ones this job needs"))
+    if not body.strip():
+        found.append((FIX, "has no instructions"))
+    elif not re.search(r"\b(report|return|output|respond)", body, re.I):
+        found.append((IMPROVE, "never says what to report back"))
+    return found + vague(body)
+
+
+def audit_instructions(root, path, text):
+    found, lines = risks(text), len(text.splitlines())
+    if lines > INSTRUCTION_LINES:
+        found.append((IMPROVE, "%d lines, loaded again and again; keep what most tasks need (under %d) and move the rest to "
+                               "skills or path-scoped rules" % (lines, INSTRUCTION_LINES)))
+    for number, line in lines_outside_code(text):
+        for target in PATH.findall(line):
+            if not (root / target).exists() and not (path.parent / target).exists():
+                found.append((FIX, "line %d mentions %s, which does not exist" % (number, target)))
+        for target in IMPORT.findall(re.sub(r"`[^`]*`", "", line)):
+            if not (path.parent / target).exists():
+                found.append((FIX, "line %d imports %s, which does not exist" % (number, target)))
+    return found + vague(text)
+
+
+def rules(text):
+    """Lines long enough that seeing them twice means a copy."""
+    return {line.strip(" -*#").casefold() for _, line in lines_outside_code(text) if len(line.split()) >= 6}
+
+
+def discover(root):
+    skills = [p.parent for home in SKILL_HOMES for p in sorted((root / home).glob("*/SKILL.md"))]
+    agents = sorted({p for pattern in AGENTS for p in root.glob(pattern) if p.is_file()})
+    texts = {p for pattern in INSTRUCTIONS for p in root.glob(pattern) if p.is_file()}
+    for folder, names, files in os.walk(root):
+        names[:] = [n for n in names if n not in SKIP]
+        texts |= {Path(folder) / f for f in files if f in ANYWHERE}
+    return skills, agents, sorted(texts)
+
+
+def read(path):
+    text = check.as_text(path.read_bytes())
+    if text is None:
+        raise Problem("is not UTF-8 text")
+    return text.replace("\r\n", "\n")
+
+
+def across(root, skills, texts):
+    """Problems no single file shows: copies that drifted, rival descriptions, repeated rules."""
+    found, seen = [], {}
+    for folder in skills:
+        seen.setdefault(folder.name, []).append(folder)
+    for name, folders in seen.items():
+        contents = [{k: v for k, v in check.read_folder(f).items() if k != "agents/openai.yaml"} for f in folders]
+        if any(c != contents[0] for c in contents[1:]):
+            found.append((FIX, "the copies of skill %s differ: %s" % (
+                name, ", ".join(f.relative_to(root).as_posix() for f in folders))))
+    described = {}
+    for name, folders in seen.items():
+        described[name] = check.descriptions(folders[0].parent).get(name, "")
+    names = sorted(described)
+    for i, one in enumerate(names):
+        for two in names[i + 1:]:
+            score = check.overlap(described[one], described[two])
+            if score >= 0.4:
+                found.append((IMPROVE, "skills %s and %s have similar descriptions (%d%% shared words); an agent may pick "
+                                       "the wrong one" % (one, two, score * 100)))
+    items = sorted((p, rules(t)) for p, t in texts.items())
+    for i, (one, a) in enumerate(items):
+        for two, b in items[i + 1:]:
+            if len(a & b) >= 3:
+                found.append((IMPROVE, "%s and %s repeat %d rules; keep one copy and import it" % (
+                    one.relative_to(root).as_posix(), two.relative_to(root).as_posix(), len(a & b))))
+    return found
+
+
+def show(title, found):
+    levels = {level for level, _ in found}
+    verdict = "RISKY" if RISK in levels else "NEEDS WORK" if FIX in levels else "COULD BE BETTER" if found else "GOOD"
+    print("\n%s: %s" % (title, verdict))
+    for level in (RISK, FIX, IMPROVE):
+        for text in dict.fromkeys(t for l, t in found if l == level):
+            print("  %-7s %s" % (level, text))
+    return bool(levels & {RISK, FIX})
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("path", nargs="?", default=".", help="a project (default), one skill folder, or one file")
+    path = Path(p.parse_args().path).resolve()
+    if not path.exists():
+        raise Problem("%s does not exist" % path)
+    root, whole = path if path.is_dir() else path.parent, False
+    if (path / "SKILL.md").is_file():
+        skills, agents, instructions = [path], [], []
+    elif path.is_file():
+        agent = path.parent.name == "agents"
+        skills, agents, instructions = [], [path] if agent else [], [] if agent else [path]
+    else:
+        whole = True
+        skills, agents, instructions = discover(root)
+    print("Found %d skill(s), %d agent(s), %d instruction file(s)" % (len(skills), len(agents), len(instructions)))
+    bad, texts = False, {}
+    jobs = [("skill", p, lambda p: audit_skill(root, p)) for p in skills]
+    jobs += [("agent", p, lambda p: audit_agent(p, read(p))) for p in agents]
+    jobs += [("instructions", p, lambda p: audit_instructions(root, p, texts.setdefault(p, read(p)))) for p in instructions]
+    for kind, item, job in jobs:
+        try:
+            found = job(item)
+        except (Problem, OSError) as error:
+            found = [(FIX, str(error))]
+        title = item.relative_to(root).as_posix() if item != root else item.name
+        bad |= show("%s %s" % (kind, title), found)
+    if whole and skills + agents + instructions:
+        try:
+            together = across(root, skills, texts)
+        except Problem as error:
+            together = [(FIX, str(error))]
+        bad |= show("everything together", together)
+    print("\nThese checks read form, not meaning. Judge conflicts, stale facts and usefulness yourself.")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    run(main)

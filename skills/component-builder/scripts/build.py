@@ -12,21 +12,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
+import formats  # noqa: E402
 import record as records  # noqa: E402
-from common import (BUILDABLE, SOURCE_FILE, Problem, ids_in, lines_outside_code, load, quoted, run,  # noqa: E402
+from common import (BUILDABLE, SOURCE_FILE, Problem, as_list, ids_in, lines_outside_code, load, quoted, run,  # noqa: E402
                     split_frontmatter, strip_marks, workspace)
 
-HOSTS = json.loads((Path(__file__).resolve().parent / "hosts.json").read_text(encoding="utf-8"))["hosts"]
-ACCESS = {
-    "read": {"claude": "Read, Grep, Glob", "copilot": ["read", "search"], "codex": "read-only",
-             "gemini": ["read_file", "list_directory", "glob", "grep_search"]},
-    "edit": {"claude": "Read, Grep, Glob, Edit, Write", "copilot": ["read", "search", "edit"], "codex": "workspace-write",
-             "gemini": ["read_file", "list_directory", "glob", "grep_search", "replace", "write_file"]},
-    "run": {"claude": "Read, Grep, Glob, Edit, Write, Bash", "copilot": ["read", "search", "edit", "execute"],
-            "codex": "workspace-write", "gemini": ["read_file", "list_directory", "glob", "grep_search", "replace",
-                                                   "write_file", "run_shell_command"]},
-    "all": {},
-}
+HOSTS = formats.HOSTS
+SKILL_KEEPS = {"name", "description", "license", "compatibility", "allowed-tools"}
+SETTINGS = ("access", "model", "budget", "limits")  # choices that live in the frontmatter, not in a rule
+CASE_TAGS = {"should-trigger": "a request that should start it", "should-not-trigger": "a similar request that should not",
+             "output": "a check on the quality of the result"}
 ITEM = re.compile(r"(?:\d+[.)]|[-*+])\s")
 HEADING = re.compile(r"(#{1,6})\s")
 
@@ -78,91 +73,115 @@ def after_title(body, addition):
     return "".join(lines[:at]) + ("\n" if at else "") + addition + ("" if at else "\n") + "".join(lines[at:])
 
 
-def read_source(folder, record):
-    source = folder / "src"
-    main = SOURCE_FILE[record["kind"]]
+def read_source(source, kind, record):
+    """Return (files without markers, unproven text, IDs used, errors)."""
+    main = SOURCE_FILE[kind]
     if not (source / main).is_file():
         raise Problem("write %s first" % (source / main))
     files = check.read_folder(source)
-    if record["kind"] != "skill" and set(files) != {main}:
-        raise Problem("%s is a single file; move the rest out of %s" % (record["kind"], source))
+    if kind != "skill" and set(files) != {main}:
+        raise Problem("%s is a single file; move the rest out of %s" % (kind, source))
     errors, used = [], set()
     for path in files:
-        if path.endswith(".md"):
+        if path.endswith(".md") and not path.startswith("assets/"):
             text = check.as_text(files[path])
             if text is None:
                 raise Problem("%s is not UTF-8 text" % path)
             errors += trace(path, text, record)
             used |= ids_in(text)
             files[path] = strip_marks(text).encode("utf-8")
-    unused = [d["id"] for d in record["decisions"] if d["id"] not in used and not d["builds"]]
-    warnings = ["%s was decided but no rule uses it" % i for i in unused]
-    return files, unproven(record, used), errors, warnings
+    return files, unproven(record, used), used, errors
 
 
-def agent_file(style, fields, body, access):
-    allowed = ACCESS[access].get(style)
-    name, description = quoted(fields["name"]), quoted(fields["description"])
-    if style == "codex":
-        head = "name = %s\ndescription = %s\n" % (name, description)
-        head += "sandbox_mode = %s\n" % quoted(allowed) if allowed else ""
-        safe = body.replace("\\", "\\\\").replace('"""', '""\\"')
-        return head + 'developer_instructions = """\n%s"""\n' % (safe if safe.endswith("\n") else safe + "\n")
-    head = ["---", "name: %s" % fields["name"], "description: %s" % description]
-    if style == "cursor" and access == "read":
-        head.append("readonly: true")
-    elif allowed:
-        head.append("tools: %s" % (allowed if isinstance(allowed, str) else json.dumps(allowed)))
-    return "\n".join(head) + "\n---\n\n" + body
+def render_skill(name, files, warning, hosts):
+    out = {}
+    if warning:
+        if "references/unproven.md" in files:
+            raise Problem("references/unproven.md is written by the builder; rename yours")
+        files = dict(files, **{"references/unproven.md": ("# Not yet proven\n\n" + warning).encode("utf-8")})
+    fields, body = split_frontmatter(files["SKILL.md"].decode("utf-8"))
+    if fields.get("invocation", "auto") not in ("auto", "manual"):
+        return out, [], ["SKILL.md: invocation must be auto or manual"], []
+    if warning:
+        body = after_title(body, "Read [references/unproven.md](references/unproven.md) before the first step: some rules "
+                                 "here are untested.\n")
+    unknown = sorted(set(fields) - formats.SKILL_FIELDS - SKILL_KEEPS)
+    if unknown:
+        return out, [], ["SKILL.md: the builder cannot carry %s; use invocation: manual to stop it starting by itself"
+                         % ", ".join(unknown)], []
+    kept = {k: v for k, v in fields.items() if k in SKILL_KEEPS}
+    head = ["%s: %s" % (k, v if k == "name" else quoted(v)) for k, v in kept.items()]
+    head += ["disable-model-invocation: true"] if fields.get("invocation") == "manual" else []
+    files = dict(files, **{"SKILL.md": ("---\n%s\n---\n\n%s" % ("\n".join(head), body)).encode("utf-8")})
+    errors, warnings = check.lint_skill(files, name)
+    for host in hosts:
+        for path, data in files.items():
+            out["%s/%s/%s" % (HOSTS[host]["skills"], name, path)] = data
+    if "codex" in hosts and not errors:
+        out.setdefault("%s/%s/agents/openai.yaml" % (HOSTS["codex"]["skills"], name),
+                       formats.openai_yaml(name, fields).encode("utf-8"))
+    notes = []
+    if fields.get("invocation") == "manual":
+        unsure = [HOSTS[h]["label"] for h in hosts if HOSTS[h]["support"]["manual"] != "yes"]
+        notes += ["%s: not confirmed that a skill can be kept from starting by itself" % ", ".join(unsure)] if unsure else []
+    return out, notes, errors, warnings
 
 
-def render(record, files, warning, hosts):
-    """Return ({project path: bytes}, notes, errors, warnings)."""
-    kind, name, out, notes = record["kind"], record["name"], {}, []
-    if kind == "skill":
-        if warning:
-            if "references/unproven.md" in files:
-                raise Problem("references/unproven.md is written by the builder; rename yours")
-            text = files["SKILL.md"].decode("utf-8")
-            body = split_frontmatter(text)[1]
-            pointer = "Read [references/unproven.md](references/unproven.md) before the first step: some rules here are untested.\n"
-            files = dict(files, **{"references/unproven.md": ("# Not yet proven\n\n" + warning).encode("utf-8")})
-            files["SKILL.md"] = (text[:len(text) - len(body)] + after_title(body, pointer)).encode("utf-8")
-        errors, warnings = check.lint_skill(files, name)
-        for host in hosts:
-            for path, data in files.items():
-                out["%s/%s/%s" % (HOSTS[host]["skills"], name, path)] = data
-        return out, notes, errors, warnings
-    text = files[SOURCE_FILE[kind]].decode("utf-8")
-    if kind == "agent":
-        fields, body = split_frontmatter(text)
-        access = fields.get("access", "")
-        if access not in ACCESS:
-            raise Problem("AGENT.md frontmatter needs access: read, edit, run or all")
-        errors, warnings = check.lint_header("AGENT.md", fields, name)
-        body += "\n## Not yet proven\n\n" + warning if warning else ""
-        errors += check.lint_text("AGENT.md", text, (check.MAX_LINES, check.MAX_WORDS))
-        if errors:
-            return out, notes, errors, warnings
-        for host in hosts:
-            target = HOSTS[host]["agent"]
-            if target:
-                out[target["path"].format(name=name)] = agent_file(target["format"], fields, body, access).encode("utf-8")
-            else:
-                skill = "---\nname: %s\ndescription: %s\n---\n\n%s" % (name, quoted(fields["description"]), body)
-                out["%s/%s/SKILL.md" % (HOSTS[host]["skills"], name)] = skill.encode("utf-8")
-                notes.append("%s: written as a skill, which cannot limit tools and is also visible to other agents "
-                             "that read %s" % (HOSTS[host]["label"], HOSTS[host]["skills"]))
-        if access == "edit" and "codex" in hosts:
-            notes.append("OpenAI Codex: editing access also allows commands inside the workspace")
-        if access in ("edit", "run") and "cursor" in hosts:
-            notes.append("Cursor: only read access can be limited here, so this agent gets the default tools")
-        return out, notes, errors, warnings
-    text += "\n## Not yet proven\n\n" + warning if warning else ""
-    errors = check.lint_text(SOURCE_FILE[kind], text, (check.MAX_LINES, check.MAX_WORDS))
-    path = "prompts/%s.md" % name if kind == "prompt" else "AGENTS.md"
-    out[path] = text.encode("utf-8")
-    return out, notes, errors, []
+def render_agent(name, files, warning, hosts, record, bundle):
+    out, text = {}, files["AGENT.md"].decode("utf-8")
+    fields, body = split_frontmatter(text)
+    errors, warnings = check.lint_header("AGENT.md", fields, name)
+    errors += formats.check_agent_fields(fields) + check.lint_text("AGENT.md", text, (check.MAX_LINES, check.MAX_WORDS))
+    if errors:
+        return out, [], errors, warnings
+    topic = "access %s" % name if bundle else "access"
+    agreed = [d for d in record["decisions"] if d["topic"].strip().casefold() == topic]
+    if not agreed or agreed[-1]["chosen"].split()[0].strip(",:;.").casefold() != fields["access"]:
+        errors.append('AGENT.md: access is %s, but the developer never agreed to that; review it with them and record a '
+                      'decision with --topic "%s" --chosen %s' % (fields["access"], topic, fields["access"]))
+    if "max-turns" not in fields:
+        warnings.append("AGENT.md: no max-turns, so nothing stops a run that goes wrong")
+    headings = " ".join(line for _, line in lines_outside_code(body) if line.startswith("#")).lower()
+    for wanted, why in (("input", "what it is given"), ("limit", "what it must not do"), ("report", "what it returns")):
+        if wanted not in headings:
+            warnings.append("AGENT.md: no %s section, so the agent has to guess %s" % (wanted.capitalize(), why))
+    body += "\n## Not yet proven\n\n" + warning if warning else ""
+    for host in hosts:
+        if HOSTS[host]["agent"]:
+            out[HOSTS[host]["agent"]["path"].format(name=name)] = formats.agent_file(host, fields, body).encode("utf-8")
+        else:
+            skill = "---\nname: %s\ndescription: %s\n---\n\n%s" % (name, quoted(fields["description"]), body)
+            out["%s/%s/SKILL.md" % (HOSTS[host]["skills"], name)] = skill.encode("utf-8")
+    return out, formats.agent_notes(hosts, fields), errors, warnings
+
+
+def check_cases(folder, kinds):
+    """Skills and agents ship with tests: when to start, when not to, and what good looks like."""
+    if not kinds & {"skill", "agent"}:
+        return []
+    errors, seen = [], set()
+    for case in sorted(p for p in folder.glob("*") if (p / "prompt.md").is_file()):
+        seen |= set(as_list(split_frontmatter((case / "prompt.md").read_text(encoding="utf-8"))[0].get("tags", "")))
+        if not any((case / "graders").glob("*.md")):
+            errors.append("evals/%s: has no graders" % case.name)
+    return errors + ["evals: no case tagged [%s]: %s" % (tag, why) for tag, why in CASE_TAGS.items() if tag not in seen]
+
+
+def test_sheet(folder, name):
+    """The same cases as a checklist, for coding agents without an eval runner."""
+    out = ["# Tests: %s" % name, "", "Give each request to a fresh session, then check the result.", ""]
+    for case in sorted(p for p in folder.glob("*") if (p / "prompt.md").is_file()):
+        fields, prompt = split_frontmatter((case / "prompt.md").read_text(encoding="utf-8"))
+        out += ["## %s" % case.name, "", "Checks: %s" % (", ".join(as_list(fields.get("tags", ""))) or "untagged"), "",
+                "> " + prompt.strip().replace("\n", "\n> "), ""]
+        for grader in sorted((case / "graders").glob("*.md")):
+            fields, claim = split_frontmatter(grader.read_text(encoding="utf-8"))
+            if fields.get("type") == "tool_used":
+                never = fields.get("max") == "0"
+                claim = "It does %suse %s." % ("not " if never else "", fields.get("input_match") or fields.get("tool"))
+            out.append("- [ ] %s" % (claim.strip().replace("\n", " ") or grader.stem))
+        out.append("")
+    return "\n".join(out)
 
 
 def merge_block(existing, name, text):
@@ -170,7 +189,7 @@ def merge_block(existing, name, text):
     start, end = "<!-- crib-builder:%s:start -->" % name, "<!-- crib-builder:%s:end -->" % name
     block = "%s\n%s\n%s" % (start, text.strip(), end)
     if existing.count(start) != existing.count(end) or existing.count(start) > 1:
-        raise Problem("AGENTS.md has damaged markers for %s; repair them by hand" % name)
+        raise Problem("the shared instruction file has damaged markers for %s; repair them by hand" % name)
     if start in existing:
         return existing[:existing.index(start)] + block + existing[existing.index(end) + len(end):]
     return (existing.rstrip("\n") + "\n\n" if existing.strip() else "") + block + "\n"
@@ -180,14 +199,14 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def write(root, folder, out, replace, dry):
+def write(root, folder, out, shared, replace, dry):
     """Write files, but never over someone else's work unless --replace was given."""
     state = folder / "built.json"
     built = json.loads(state.read_text(encoding="utf-8")) if state.is_file() else {}
     clashes, stale = [], []
     for path, data in out.items():
         target = root / path
-        if target.is_file() and path != "AGENTS.md":
+        if target.is_file() and path not in shared:
             now = target.read_bytes()
             if now != data and digest(now) != built.get(path):
                 clashes.append(path)
@@ -209,22 +228,59 @@ def write(root, folder, out, replace, dry):
             target = root / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-            if path != "AGENTS.md":
+            if path not in shared:
                 built[path] = digest(data)
     if not dry:
         state.write_text(json.dumps(built, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def prepare(root, name, hosts):
+    """Check and render every part. Nothing is written here."""
     record = load(root, name)
     blocked = records.blockers(record)
     if blocked:
         raise Problem("not ready to build:\n  " + "\n  ".join(blocked))
-    if record["kind"] not in BUILDABLE:
+    folder, bundle = workspace(root, name), record["kind"] == "bundle"
+    parts = record["parts"] if bundle else [{"name": name, "kind": record["kind"]}]
+    result = {"record": record, "out": {}, "shared": {}, "notes": [], "errors": [], "warnings": [],
+              "kinds": {p["kind"] for p in parts}}
+    if not result["kinds"] & set(BUILDABLE):
         raise Problem("%r has no builder here; follow references/other-things.md" % record["kind"])
-    files, warning, errors, warnings = read_source(workspace(root, name), record)
-    out, notes, more, less = render(record, files, warning, hosts)
-    return record, out, notes, errors + more, warnings + less
+    used = set()
+    for part in parts:
+        this, kind = part["name"], part["kind"]
+        if kind not in BUILDABLE:
+            result["notes"].append("%s (%s): make this part by hand, following references/other-things.md" % (this, kind))
+            continue
+        files, warning, cited, errors = read_source(folder / "src" / this if bundle else folder / "src", kind, record)
+        used |= cited
+        notes, more, less = [], [], []
+        if kind == "skill":
+            out, notes, more, less = render_skill(this, files, warning, hosts)
+        elif kind == "agent":
+            out, notes, more, less = render_agent(this, files, warning, hosts, record, bundle)
+        else:
+            main = SOURCE_FILE[kind]
+            fields, text = split_frontmatter(files[main].decode("utf-8"))
+            more = check.lint_text(main, text, (check.MAX_LINES, check.MAX_WORDS))
+            text += "\n## Not yet proven\n\n" + warning if warning else ""
+            out = {"prompts/%s.md" % this: text.encode("utf-8")}
+            if kind == "instructions":
+                whole, shared, notes = formats.instruction_files(
+                    root, this, text, as_list(fields.get("applies-to", "")), hosts)
+                out = {p: t.encode("utf-8") for p, t in whole.items()}
+                for path, section in shared.items():
+                    result["shared"].setdefault(path, []).append(section)
+        prefix = this + ": " if bundle else ""
+        twice = sorted(set(out) & set(result["out"]))
+        result["errors"] += [prefix + e for e in errors + more] + ["%s is written by two parts" % p for p in twice]
+        result["warnings"] += [prefix + w for w in less]
+        result["notes"] += [prefix + n for n in notes]
+        result["out"].update(out)
+    result["errors"] += check_cases(folder / "evals", result["kinds"])
+    result["warnings"] += ["%s was decided but no rule uses it" % d["id"] for d in record["decisions"]
+                           if d["id"] not in used and not d["builds"] and not d["topic"].casefold().startswith(SETTINGS)]
+    return result
 
 
 def main():
@@ -235,28 +291,31 @@ def main():
     p.add_argument("--dry-run", action="store_true", help="run every check and list files, but write nothing")
     p.add_argument("--replace", action="store_true", help="overwrite files this build did not write")
     args = p.parse_args()
-    hosts = list(HOSTS) if args.hosts == "all" else [h.strip() for h in args.hosts.split(",") if h.strip()]
-    if not hosts or set(hosts) - set(HOSTS):
-        raise Problem("--hosts takes all, or a comma list of: " + ", ".join(HOSTS))
-    root = Path(args.root)
-    record, out, notes, errors, warnings = prepare(root, args.name, hosts)
-    if record["kind"] == "skill":
-        mine = split_frontmatter(next(d for p, d in out.items() if p.endswith("/SKILL.md")).decode("utf-8"))[0]
-        for folder in sorted({HOSTS[h]["skills"] for h in hosts}):
-            for other, text in check.descriptions(root / folder).items():
-                if other != args.name and check.overlap(mine["description"], text) >= 0.4:
-                    warnings.append("description is close to the existing skill %s/%s" % (folder, other))
-    if check.report(errors, warnings):
+    root, folder = Path(args.root), workspace(args.root, args.name)
+    done = prepare(root, args.name, formats.parse_hosts(args.hosts))
+    out, made = done["out"], {Path(p).parent.name for p in done["out"] if p.endswith("/SKILL.md")}
+    for path, data in sorted(out.items()):
+        if path.endswith("/SKILL.md"):
+            mine = split_frontmatter(data.decode("utf-8"))[0]["description"]
+            home = Path(path).parent.parent
+            for other, text in check.descriptions(root / home).items():
+                if other not in made and check.overlap(mine, text) >= 0.4:
+                    done["warnings"].append("description is close to the existing skill %s/%s" % (home.as_posix(), other))
+    if check.report(done["errors"], done["warnings"]):
         return 1
-    if record["kind"] == "instructions":
-        target = root / "AGENTS.md"
-        existing = target.read_text(encoding="utf-8") if target.is_file() else ""
-        out["AGENTS.md"] = merge_block(existing, args.name, out["AGENTS.md"].decode("utf-8")).encode("utf-8")
-        notes += ["%s: %s" % (HOSTS[h]["label"], HOSTS[h]["note"]) for h in hosts if h in ("claude", "gemini")]
-    write(root, workspace(root, args.name), out, args.replace, args.dry_run)
-    for note in notes:
+    for path, sections in done["shared"].items():
+        target = root / path
+        text = target.read_text(encoding="utf-8") if target.is_file() else ""
+        for name, section in sections:
+            text = merge_block(text, name, section)
+        out[path] = text.encode("utf-8")
+    write(root, folder, out, done["shared"], args.replace, args.dry_run)
+    if not args.dry_run and (folder / "evals").is_dir():
+        (folder / "TESTS.md").write_text(test_sheet(folder / "evals", args.name), encoding="utf-8")
+        print("wrote %s" % (folder / "TESTS.md").relative_to(root).as_posix())
+    for note in done["notes"]:
         print("NOTE  %s" % note)
-    print(records.status(record, records.cited(root, args.name)))
+    print(records.status(done["record"], records.cited(root, args.name)))
     return 0
 
 

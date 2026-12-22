@@ -2,14 +2,6 @@
 
 Use the same interview and consequence checks. Only the questions and the last steps differ.
 
-## Instructions
-
-These load in every task, so each line costs something every time. Published tests found that long, AI-written instruction files made results slightly worse and runs more expensive.
-
-- Ask of each line: does it matter in almost every task, and could the agent not find it in the project?
-- Aim for ten lines or fewer. Commands, conventions no file shows, and traps belong here.
-- Write `src/INSTRUCTIONS.md`. The builder adds its own marked section to `AGENTS.md` and leaves the rest alone.
-
 ## Prompt
 
 - Ask what changes between uses, and show each as a `{gap}`.

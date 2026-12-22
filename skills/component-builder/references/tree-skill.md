@@ -41,6 +41,7 @@ Work from the top. Skip whatever the evidence already answers, and add branches 
 ## 7. Shape
 
 - Which know-how is needed in every run? It goes in `SKILL.md`. The rest goes in `references/`, one file per situation.
+- How big is it? Start with `SKILL.md` alone. Add `references/` when some know-how is needed only sometimes, `scripts/` when a step must be exact, and `assets/` for their own templates.
 - Which tools or access does it need, and do all their coding agents have them?
 - Who keeps it up to date, and what would make it wrong?
 

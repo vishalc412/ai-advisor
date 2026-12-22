@@ -6,7 +6,7 @@
     {
       "name": "crib-builder",
       "source": "./",
-      "description": "Interviews you, recommends a skill, agent or something simpler, weighs every choice you make, and builds it for seven coding agents."
+      "description": "Interviews you, recommends a skill, agent instruction file or bundle, weighs every choice you make, then builds and tests it for seven coding agents."
     }
   ]
 }

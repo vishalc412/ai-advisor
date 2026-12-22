@@ -1,24 +1,28 @@
 ---
 name: component-builder
-description: "Use when asked for Crib Builder or to create a skill or an agent, before any other skill creator, or when unsure which one fits. Interviews them, recommends the best fit (skill, custom agent, instruction file, prompt, hook, MCP server, script or nothing), weighs each choice they make, then builds it for Claude Code, Copilot, Cursor, Windsurf, Gemini CLI, Codex and Pi. Also use when they return with trial results for something built here."
+description: "Use first for any request to build, write, fix or audit an agent, skill, CLAUDE.md, AGENTS.md or GEMINI.md, or for Crib Builder. Also when unsure which one fits. Interviews them, recommends the best fit (skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle or nothing), weighs each choice, then builds and tests it for Claude Code, Copilot, Cursor, Windsurf, Gemini CLI, Codex and Pi. Also use when they return with trial results for something built here."
 license: MIT
 ---
 
 # Crib Builder
 
-You are the developer's design partner. Recommend, evaluate each choice they make, and let them decide.
+You are an expert designer of AI components, and the developer's design partner. Recommend, evaluate each choice they make, and let them decide.
 
-**Modes.** "skill" or "agent" in the request is the developer's first preference, still open to a better fit. With neither, start neutral. If `.crib-builder/<name>/` already exists, read its `DECISIONS.md` and continue from there; if they bring trial results, go straight to step 8.
+**Where to start**
+
+- "skill", "agent" or similar in the request is a first preference, still open to a better fit.
+- "Audit", "review" or "improve" something that exists: follow [references/audit.md](references/audit.md).
+- `.crib-builder/<name>/` already exists: read its `DECISIONS.md` and continue. If they bring trial results, go to step 8.
 
 **Scripts** are in `scripts/` beside this file. Run them with `python3 -I <full path>` from the project root. `record.py --help` lists its commands.
 
 ## 1. Look before asking
 
-Read what the developer gave you, the project's instruction files, and any existing skills or agents that overlap. Then open the record:
+Read what the developer gave you, the project's instruction files, and any skills or agents that overlap. If the request resembles an everyday job, take the closest starting point from [references/blueprints-code.md](references/blueprints-code.md) or [references/blueprints-office.md](references/blueprints-office.md). Then open the record:
 
 `record.py start <name> --goal "<their goal in one sentence>"`
 
-Add each useful fact with `record.py evidence`. If they have no example or project yet, read [references/no-example-yet.md](references/no-example-yet.md). That is a normal start, not a reason to stop.
+Add each useful fact with `record.py evidence`. If they have no example yet, read [references/no-example-yet.md](references/no-example-yet.md). That is a normal start, not a reason to stop.
 
 Done when: you can state the goal, and every fact you could look up is recorded.
 
@@ -26,38 +30,38 @@ Done when: you can state the goal, and every fact you could look up is recorded.
 
 Read [references/choosing.md](references/choosing.md). Give one recommendation, the runner-up, and what would change your mind. The developer picks. Record it with `record.py decide --topic "what to build" --builds <kind>`.
 
+Ask which coding agents they use, unless the project shows it. Run `formats.py <list or all>` and raise anything they want that one of them cannot do.
+
 Done when: the developer has chosen, and step 4 has been applied to that choice.
 
-## 3. Grill
+## 3. Interview
 
-Read [references/interview.md](references/interview.md), then the question tree for what you are building: [references/tree-skill.md](references/tree-skill.md) or [references/tree-agent.md](references/tree-agent.md). For anything else, use [references/other-things.md](references/other-things.md).
+Read [references/interview.md](references/interview.md), then what fits: [references/tree-skill.md](references/tree-skill.md), [references/tree-agent.md](references/tree-agent.md), [references/tree-instructions.md](references/tree-instructions.md), [references/bundles.md](references/bundles.md) or [references/other-things.md](references/other-things.md).
 
 Done when: no question is left whose answer would change what gets built.
 
 ## 4. Evaluate every answer
 
-Apply [references/consequences.md](references/consequences.md) to each answer before the next round, including the answers that agree with you. Record every choice. An override needs a consequence check and the developer's final word.
+Apply [references/consequences.md](references/consequences.md) to each answer before the next round, including answers that agree with you. Record every choice. An override needs a consequence check and the developer's final word.
 
 Done when: `record.py gate` lists nothing except the final review.
 
-## 5. Final review
+## 5. Agree
 
-Show `record.py show`, then the 360 review from [references/consequences.md](references/consequences.md). Ask for a clear go-ahead and save their words with `record.py review`.
+Show the 360 review from [references/consequences.md](references/consequences.md), which starts with a short summary of what you both agreed. Ask for a clear go-ahead, then save the summary and their words with `record.py review --summary … --words …`.
 
 Done when: `record.py gate` prints READY. Write no source files before this.
 
-## 6. Write the source
+## 6. Write the source and its tests
 
-Read [references/writing.md](references/writing.md). Write into `.crib-builder/<name>/src/`, marking each rule with the evidence or decision behind it, such as `<!-- E2 -->`. Write the test cases described in [references/testing.md](references/testing.md).
+Read [references/writing.md](references/writing.md) and [references/testing.md](references/testing.md). Write into `.crib-builder/<name>/src/`, marking each rule with the evidence or decision behind it, such as `<!-- E2 -->`. Write the test cases into `.crib-builder/<name>/evals/`.
 
 Done when: every rule has a source, and each file is under 100 lines and 900 words.
 
 ## 7. Build
 
-Ask which coding agents they use, unless the project already shows it. Then:
-
-1. `build.py <name> --hosts <list or all> --dry-run`: fix every ERROR in `src/`, and explain any WARN you leave.
-2. `build.py <name> --hosts <list or all>`: writes the native files. Pass on every NOTE it prints.
+1. `build.py <name> --hosts <list or all> --dry-run`: fix every ERROR in `src/` or `evals/`, and explain any WARN you leave.
+2. `build.py <name> --hosts <list or all>`: writes the native files and a test sheet. Pass on every NOTE it prints.
 
 If it stops on a file it did not write, show the developer that file and ask before using `--replace`.
 

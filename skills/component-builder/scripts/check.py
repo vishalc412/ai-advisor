@@ -10,7 +10,9 @@ from common import NAME, Problem, lines_outside_code, run, split_frontmatter  # 
 
 MAX_LINES, MAX_WORDS, MAX_DESCRIPTION = 100, 900, 1024
 TRIGGER_BY = 100  # Claude Code was seen cutting descriptions at about 120 characters with 192 skills installed
-SPEC_FIELDS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
+TRIGGER = re.compile(r"\bwhen(ever)?\b|\buse (this )?(first |only )?(for|before|after)\b", re.I)
+SPEC_FIELDS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools",
+               "disable-model-invocation"}
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 LEFTOVER = re.compile(r"\b(TODO|TBD|FIXME|XXX)\b")
 HIDDEN = re.compile("[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]")
@@ -19,6 +21,7 @@ DANGER = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "contains a private key"),
     (re.compile(r"\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|sk-[A-Za-z0-9_-]{32,})\b"), "contains a credential"),
 ]
+EMAIL = re.compile(r"\b[\w.+-]+@(?!example\.)(?:[\w-]+\.)+[a-z]{2,}\b", re.I)
 COMMON = set("a an and any are as at be by do for from if in into is it its of on or so that the this to use used user "
              "uses using when with asks wants not".split())
 
@@ -41,7 +44,7 @@ def as_text(data):
 
 def lint_text(path, text, limits):
     errors = []
-    if path.endswith(".md"):
+    if path.endswith(".md") and not path.startswith("assets/"):
         lines, count = len(text.splitlines()), len(text.split())
         if lines > limits[0]:
             errors.append("%s: %d lines, limit %d; move what only some runs need into references/" % (path, lines, limits[0]))
@@ -53,6 +56,8 @@ def lint_text(path, text, limits):
     if HIDDEN.search(text):
         errors.append("%s: contains hidden Unicode characters" % path)
     errors += ["%s: %s" % (path, why) for pattern, why in DANGER if pattern.search(text)]
+    if path.startswith(("assets/", "evals/")) and EMAIL.search(text):
+        errors.append("%s: contains an email address; replace personal data with made-up data" % path)
     if path.endswith(".py"):
         try:
             compile(text, path, "exec")
@@ -71,9 +76,9 @@ def lint_header(path, fields, expected):
     size = len(description.encode("utf-16-le")) // 2
     if not 1 <= size <= MAX_DESCRIPTION:
         errors.append("%s: description is %d characters; it must be 1-%d" % (path, size, MAX_DESCRIPTION))
-    elif not re.search(r"\bwhen(ever)?\b", description, re.I):
+    elif not TRIGGER.search(description):
         warnings.append("%s: description never says when to use it" % path)
-    elif not re.search(r"\bwhen(ever)?\b", description[:TRIGGER_BY], re.I):
+    elif not TRIGGER.search(description[:TRIGGER_BY]):
         warnings.append("%s: description says when to use it only after %d characters; agents with many skills cut it "
                         "off, so put the trigger first" % (path, TRIGGER_BY))
     return errors, warnings
@@ -82,7 +87,7 @@ def lint_header(path, fields, expected):
 def lint_links(files, texts):
     errors, warnings = [], []
     for path, text in texts.items():
-        if not path.endswith(".md"):
+        if not path.endswith(".md") or path.startswith("assets/"):
             continue
         for _, line in lines_outside_code(text):
             for target in LINK.findall(re.sub(r"`[^`]*`", "", line)):
@@ -103,7 +108,7 @@ def lint_links(files, texts):
         others = "\n".join(t for p, t in texts.items() if p != path)
         if Path(path).name not in others and not (path.endswith(".py") and re.search(r"\b%s\b" % re.escape(stem), others)):
             errors.append("%s: nothing points to this file, so no agent will ever read it" % path)
-        elif path.endswith(".md") and Path(path).name not in texts.get("SKILL.md", ""):
+        elif path.endswith(".md") and folder != "assets" and Path(path).name not in texts.get("SKILL.md", ""):
             warnings.append("%s: SKILL.md does not point to it directly" % path)
     return errors, warnings
 
@@ -123,6 +128,7 @@ def lint_skill(files, name, neighbours=None, limits=(MAX_LINES, MAX_WORDS)):
     for path, text in texts.items():
         errors += lint_text(path, text, limits)
     more, less = lint_links(files, texts)
+    less += ["%s: %.1f MB; every copy of the skill carries it" % (p, len(d) / 1e6) for p, d in files.items() if len(d) > 5e6]
     for other, description in (neighbours or {}).items():
         score = overlap(fields.get("description", ""), description)
         if other != name and score >= 0.4:

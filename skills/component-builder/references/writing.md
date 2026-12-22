@@ -7,9 +7,28 @@ You are writing for an agent that is capable but has never seen this project. Gi
 | Building | Write in `src/` |
 |---|---|
 | skill | `SKILL.md`, plus `references/`, `scripts/` and `assets/` only when needed |
-| agent | `AGENT.md` with `name`, `description` and `access` in the frontmatter |
-| instructions | `INSTRUCTIONS.md`: a heading and a few lines |
+| agent | `AGENT.md` |
+| instructions | `INSTRUCTIONS.md`: a heading and a few lines, with `applies-to` if limited to some files |
 | prompt | `PROMPT.md`: the text to paste, with gaps shown as `{input}` |
+
+Frontmatter for a skill: `name` and `description`. Add `invocation: manual` if it should start only when called by name. `display-name` and `short-description` (up to 64 characters) set how Codex lists it; the builder writes the `openai.yaml` for it.
+
+Frontmatter for an agent, where only the first three are required:
+
+```
+name: review-reader
+description: "Use when…"
+access: read
+connections: web
+model: balanced
+effort: medium
+max-turns: 30
+skills: our-tone
+```
+
+An exact model needs its coding agent, such as `model-gemini: <model id>`.
+
+Give every agent these headings: its job and who it works for, **Input**, how it works, **Limits**, and **Report**.
 
 ## Say where each rule comes from
 
@@ -44,4 +63,4 @@ Write one when the result must be the same every time, or when the agent would o
 - Use what the project already has; otherwise the Python standard library.
 - Print a short result, say what failed and how to fix it, and use exit codes.
 - Preview by default. Require a flag for anything that changes or deletes.
-- Run it yourself once, including on bad input, before you build.
+- Run it yourself once, including on bad input, before you build. Keep trial output in a temporary folder, because `.crib-builder/` gets committed.

@@ -26,9 +26,9 @@ Ask these in order. The first yes decides.
 
 Windsurf and Pi get an agent as a skill, so nothing limits its tools there. Say so if the developer uses either.
 
-## When two are needed
+## When one part is not enough
 
-Know-how in a skill, plus an agent that uses it, is a common good answer: one source of truth and an isolated worker. Build the skill first, on its own record. Add the agent once the skill works.
+Know-how in a skill, plus an agent that uses it, is a common good answer: one source of truth and an isolated worker. That is a `bundle`; see [bundles.md](bundles.md). Recommend one only when leaving a part out would fail on day one.
 
 A skill that must never skip a check needs that check in a script. Instructions guide; scripts and hooks enforce.
 

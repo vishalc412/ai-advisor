@@ -5,7 +5,8 @@ import sys
 from pathlib import Path
 
 HOME = ".crib-builder"
-KINDS = ("skill", "agent", "instructions", "prompt", "hook", "mcp", "script", "nothing")
+KINDS = ("skill", "agent", "instructions", "prompt", "hook", "mcp", "script", "bundle", "nothing")
+PART_KINDS = tuple(k for k in KINDS if k not in ("bundle", "nothing"))
 BUILDABLE = ("skill", "agent", "instructions", "prompt")
 SOURCE_FILE = {"skill": "SKILL.md", "agent": "AGENT.md", "instructions": "INSTRUCTIONS.md", "prompt": "PROMPT.md"}
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
@@ -57,7 +58,7 @@ def split_frontmatter(text):
         if match:
             key, value = match.group(1), (match.group(2) or "").strip()
             fields[key] = "" if re.fullmatch(r"[>|][+-]?", value) else value
-        elif key and line.startswith((" ", "\t")):
+        elif key and line.startswith((" ", "\t", "- ")):
             fields[key] = (fields[key] + " " + line.strip()).strip()
         elif line.strip() and not line.lstrip().startswith("#"):
             raise Problem("cannot read frontmatter line: %r" % line)
@@ -70,6 +71,11 @@ def split_frontmatter(text):
         elif len(value) > 1 and value[0] == value[-1] == "'":
             fields[name] = value[1:-1].replace("''", "'")
     return fields, text[end + 4:].lstrip("\n")
+
+
+def as_list(value):
+    """Read a flat list written as "a, b" or "[a, b]"."""
+    return [v.strip().strip("\"'") for v in value.strip().strip("[]").split(",") if v.strip().strip("\"'")]
 
 
 def lines_outside_code(text):

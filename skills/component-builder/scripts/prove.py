@@ -53,12 +53,14 @@ def tally(result, threshold=0.999):
 
 
 def assemble(root, name, target):
-    record, out, _, errors, _ = prepare(root, name, ["claude"])
-    if record["kind"] not in ("skill", "agent"):
+    done = prepare(root, name, ["claude"])
+    if not done["kinds"] & {"skill", "agent"}:
         raise Problem("only skills and agents can be proved this way")
-    if errors:
-        raise Problem("fix the free checks first:\n  " + "\n  ".join(errors))
-    for path, data in out.items():
+    if done["errors"]:
+        raise Problem("fix the free checks first:\n  " + "\n  ".join(done["errors"]))
+    for path, data in done["out"].items():
+        if not path.startswith((".claude/skills/", ".claude/agents/")):
+            continue
         file = target / path.replace(".claude/", "", 1)
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(data)

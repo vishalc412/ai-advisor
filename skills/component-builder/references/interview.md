@@ -41,6 +41,17 @@ General advice is already in the model, so a skill made of it adds nothing. Push
 
 If an answer is vague ("handle errors properly"), ask for one instance. If two answers conflict, show both and ask which one wins.
 
+## Ask for the real thing
+
+Files beat descriptions. In the first or second round, ask for whichever of these the job has:
+
+- **A finished example**, good or bad. Save the answer as `example` evidence, or as `record.py no-example` if there is none yet. The gate needs one or the other.
+- **Their own files**: template, brand guide, sample output. Copy the ones it needs at run time into `src/assets/`.
+- **Where the data lives**, and how to reach it: a file, a command, an existing connector, or an MCP server.
+- **Sample inputs** for the tests. Swap personal data for made-up data first, and ask before copying anything confidential.
+
+Follow the answer, not the list. Each round should build on something they just said.
+
 ## Early exit
 
 The developer may say "enough, build it" at any point. List the open questions with your recommended answers and ask for one yes to all of them. Record each as an `assumption`, because they accepted a default rather than decided.

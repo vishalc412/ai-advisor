@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import KINDS, Problem, ids_in, load, run, save, valid_name, workspace  # noqa: E402
+from common import KINDS, PART_KINDS, Problem, ids_in, load, run, save, valid_name, workspace  # noqa: E402
 
 EVIDENCE = ("said", "repo", "doc", "example", "failure", "assumption")
 NEEDS_SOURCE = ("repo", "doc", "example", "failure")
@@ -36,6 +36,10 @@ def blockers(record):
         out.append("what to build is not decided: record a decision with --builds")
     if not record["evidence"]:
         out.append("no evidence: record what the user said, or an assumption")
+    if not any(e["type"] in ("example", "failure") for e in record["evidence"]) and not record.get("no_example"):
+        out.append("no example: ask for a real one, or save their answer with 'no-example' if they have none yet")
+    if record["kind"] == "bundle" and len(record.get("parts", [])) < 2:
+        out.append("a bundle needs at least two parts: add each with 'part'")
     for item in record["decisions"]:
         if overridden(item) and not item["check"]:
             out.append("%s: the user overrode the recommendation; run 'check' and show them the consequences" % item["id"])
@@ -77,10 +81,23 @@ def cell(value):
     return str(value).replace("|", "\\|").replace("\n", " ")
 
 
+def agreed(record):
+    """What the developer confirmed before anything was built, and the parts of a bundle."""
+    out = []
+    if record["review"] and record.get("summary"):
+        out += ["## What we agreed", "", record["summary"], "", 'Approved: "%s"' % record["review"], ""]
+    if record.get("parts"):
+        out += ["## Parts", "", "| Part | Kind | Job |", "|---|---|---|"]
+        out += ["| %s | %s | %s |" % (p["name"], p["kind"], cell(p["job"])) for p in record["parts"]] + [""]
+    if record.get("no_example"):
+        out += ['No example yet. The developer said: "%s"' % record["no_example"], ""]
+    return out
+
+
 def render(record, used):
     out = ["# Decisions: %s" % record["name"], "", "- **Goal:** %s" % record["goal"],
            "- **Building:** %s" % (record["kind"] or "not decided"), "- **Status:** %s" % status(record, used), "",
-           "## Choices", "", "| # | Topic | Recommended | Chosen | What it leads to |", "|---|---|---|---|---|"]
+           *agreed(record), "## Choices", "", "| # | Topic | Recommended | Chosen | What it leads to |", "|---|---|---|---|---|"]
     for d in record["decisions"]:
         out.append("| %s | %s | %s | %s | %s |" % tuple(
             cell(d[k]) for k in ("id", "topic", "recommended", "chosen", "effect")))
@@ -129,7 +146,10 @@ def parser():
     add("settle", "record the user's final answer after a check", "chosen", "effect", "words", builds=kinds).add_argument("id")
     add("ask", "log a question that must be answered before building", "text")
     add("answer", "close a question", "text").add_argument("id")
-    add("review", "record that the user approved the final review", "words")
+    add("no-example", "record that the user was asked for a real example and has none yet", "words")
+    add("part", "add or change one part of a bundle", "job", kind={"choices": PART_KINDS, "required": True},
+        remove={"action": "store_true"}).add_argument("part")
+    add("review", "record the summary the user was shown, and their approval", "summary", "words")
     result = add("result", "record what real use showed about an assumption", "note")
     result.add_argument("id")
     result.add_argument("outcome", choices=("confirmed", "rejected"))
@@ -199,6 +219,14 @@ def main():
         item["chosen"], item["effect"], item["settled"] = args.chosen, args.effect, args.words
         if args.builds:
             item["builds"] = record["kind"] = args.builds
+    elif args.action == "no-example":
+        item, record["no_example"] = {"id": "answer"}, args.words
+    elif args.action == "part":
+        if record["kind"] != "bundle":
+            raise Problem("only a bundle has parts; first decide what to build with --builds bundle")
+        item = {"id": valid_name(args.part)}
+        parts = [p for p in record.get("parts", []) if p["name"] != args.part]
+        record["parts"] = parts if args.remove else parts + [{"name": args.part, "kind": args.kind, "job": args.job}]
     elif args.action == "ask":
         item = {"id": next_id("Q", record["questions"]), "text": args.text, "answer": None}
         record["questions"].append(item)
@@ -211,7 +239,7 @@ def main():
         left = [b for b in blockers(record) if "final review" not in b]
         if left:
             raise Problem("not ready for review:\n  " + "\n  ".join(left))
-        record["review"] = args.words
+        record["review"], record["summary"] = args.words, args.summary
     else:  # result
         item, reopen = find(record["evidence"], args.id), args.outcome == "rejected"
         if item["type"] != "assumption":

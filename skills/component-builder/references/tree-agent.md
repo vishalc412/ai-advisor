@@ -23,10 +23,21 @@ Give it the least that does the job:
 | `read` | read and search files |
 | `edit` | the above, and change files |
 | `run` | the above, and run commands |
-| `all` | use everything the session has, including the web and MCP tools |
+| `all` | use everything the session has |
 
-- What is the worst thing it could do with this access?
-- Which hosts will they use? Limits differ, and the builder prints a NOTE wherever one cannot be kept.
+Add outside access by name with `connections: web, github`, instead of choosing `all`.
+
+- What is the worst thing it could do with this access, and with each connection?
+- Which actions need a person's yes first? An agent cannot ask, so it should return those as proposals.
+
+Record the answer with `--topic "access"`. The builder refuses an access level the developer never agreed to.
+
+## Persona and budget
+
+- Who does it work for, and what do they already know? This sets the wording of the report.
+- Which expert's habits should it have? Write down what that expert checks and refuses, because a job title alone changes little.
+- `model`: `fast` for simple, repeated work, `balanced` for most jobs, `strongest` where a wrong judgement is expensive, `inherit` when unsure.
+- `effort`: `low`, `medium` or `high`. `max-turns`: a hard stop, about twice what a normal run needs.
 
 ## 4. Judgement
 
