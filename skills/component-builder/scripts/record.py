@@ -9,13 +9,15 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import KINDS, PART_KINDS, Problem, as_list, ids_in, load, run, save, valid_name, workspace  # noqa: E402
+from common import (HOME, KINDS, PART_KINDS, STANDARDS, Problem, as_list, ids_in, in_round, load, run, save, valid_name,  # noqa: E402
+                    workspace)
 
 EVIDENCE = ("said", "repo", "doc", "example", "failure", "assumption")
 NEEDS_SOURCE = ("repo", "doc", "example", "failure")
 BLOCKS = ("change", "read", "run", "tool", "nothing")
 SHAPES_BEHAVIOUR = ("skill", "agent", "instructions", "bundle")  # what a trial and the limits apply to
 WORTH = "worth building"
+FIXES = ("rule", "cut", "description", "script", "setting", "none")  # how a lesson is acted on
 
 
 def find(items, wanted):
@@ -30,7 +32,7 @@ def next_id(letter, items):
 
 
 def overridden(decision):
-    return decision["chosen"].strip().casefold() != decision["recommended"].strip().casefold()
+    return decision["chosen"].strip(" .,;:!").casefold() != decision["recommended"].strip(" .,;:!").casefold()
 
 
 def already_good(record):
@@ -121,14 +123,19 @@ def status(record, used):
 
 
 def cell(value):
-    return str(value).replace("|", "\\|").replace("\n", " ")
+    return line(value).replace("|", "\\|")
+
+
+def line(value):
+    """One line that cannot hide or restructure the rest of the page."""
+    return " ".join(str(value).replace("<!--", "&lt;!--").split())
 
 
 def agreed(record):
     """What the developer confirmed before anything was built, and the parts of a bundle."""
     out = []
     if record["review"] and record.get("summary"):
-        out += ["## What we agreed", "", record["summary"], "", 'Approved: "%s"' % record["review"], ""]
+        out += ["## What we agreed", "", record["summary"].replace("<!--", "&lt;!--"), "", 'Approved: "%s"' % line(record["review"]), ""]
     if record.get("parts"):
         out += ["## Parts", "", "| Part | Kind | Job |", "|---|---|---|"]
         out += ["| %s | %s | %s |" % (p["name"], p["kind"], cell(p["job"])) for p in record["parts"]] + [""]
@@ -137,18 +144,28 @@ def agreed(record):
         out += ["## Tried without help first", "", "- What the model got wrong: %s" % (trial["wrong"] or "nothing"),
                 "- What it already did well: %s" % (trial["right"] or "not noted"), "- Seen in: %s" % trial["source"], ""]
     elif record.get("no_trial"):
-        out += ['Not tried without help. The developer said: "%s"' % record["no_trial"], ""]
+        out += ['Not tried without help. The developer said: "%s"' % line(record["no_trial"]), ""]
     if record.get("verdict"):
         out += ["## After building", "", record["verdict"], ""]
+    if record.get("lessons"):
+        out += ["## Learned from use", "", "| # | What went wrong | Seen in | Fix | Outcome |", "|---|---|---|---|---|"]
+        out += ["| %s | %s | %s | %s | %s |" % (x["id"], cell(x["saw"]), cell(x["where"]), cell("%s: %s" % (x["fix"], x["change"])),
+                                               x["outcome"] or ("left as it is" if x["fix"] == "none" else "waiting")) for x in record["lessons"]] + [""]
+        for one in record.get("rounds", []):
+            out += ["- %s, round for %s: %s %s The developer said: \"%s\"" % (
+                one["date"], ", ".join(one["lessons"]), "kept." if one["kept"] else "dropped.", line(one["result"]), line(one["words"]))]
+            out += ["  - Before that, in the same round: %s" % line(x) for x in one.get("earlier", [])]
+            out += ["  - The plan: %s Approved: \"%s\"" % (line(one["plan"]), line(one.get("agreed", "")))] if one.get("plan") else []
+        out += [""] if record.get("rounds") else []
     if record.get("locks"):
         out += ["## Locks", "", "| # | Must never | Blocked by machine | Applies to | Also held by |", "|---|---|---|---|---|"]
         out += ["| %s | %s | %s | %s | %s |" % (
             k["id"], cell(k["rule"]), "no" if k["blocks"] == "nothing" else cell("%s: %s" % (k["blocks"], ", ".join(k["match"]))),
             k["scope"] or "everyone in this project", cell(k["outside"] or "-")) for k in record["locks"]] + [""]
     elif record.get("no_locks"):
-        out += ['Nothing has to be blocked. The developer said: "%s"' % record["no_locks"], ""]
+        out += ['Nothing has to be blocked. The developer said: "%s"' % line(record["no_locks"]), ""]
     if record.get("no_example"):
-        out += ['No example yet. The developer said: "%s"' % record["no_example"], ""]
+        out += ['No example yet. The developer said: "%s"' % line(record["no_example"]), ""]
     return out
 
 
@@ -226,9 +243,36 @@ def parser():
     result = add("result", "record what real use showed about an assumption", "note")
     result.add_argument("id")
     result.add_argument("outcome", choices=("confirmed", "rejected"))
+    add("lesson", "record one thing that went wrong in use, and the fix to try", "saw", "where", "topic", "change",
+        fix={"choices": FIXES, "required": True, "help": "cut: remove a rule that does nothing; none: leave it as it is, and why"},
+        cases={"default": "", "help": "comma list of the cases in evals/ that show it; required unless the fix is cut or none"})
     add("gate", "exit 1 while anything still blocks building")
     add("show", "write DECISIONS.md and print it")
     return p
+
+
+def new_lesson(root, record, args):
+    """One grounded finding: what was seen, where, and the test that shows it."""
+    cases = as_list(args.cases)
+    if in_round(root, args.name):
+        raise Problem("a round is open; a new lesson waits for the next one, so that each result says what caused it")
+    if args.fix in ("cut", "none"):
+        if cases:
+            raise Problem("--fix %s takes no --cases" % args.fix)
+    elif not cases:
+        raise Problem("--fix %s needs --cases: write a test that fails today, so that a fix can be seen to work" % args.fix)
+    for case in cases:
+        if case == "results":
+            raise Problem("evals/results is where the runner writes; give the case another name")
+        folder = workspace(root, args.name) / "evals" / valid_name(case)
+        if not (folder / "prompt.md").is_file() or not any((folder / "graders").glob("*.md")):
+            raise Problem("evals/%s needs a prompt.md and a grader; write the failing test first" % case)
+    seen = None
+    if args.fix not in ("cut", "none"):  # new rules cite this
+        seen = next_id("E", record["evidence"])
+        record["evidence"].append({"id": seen, "type": "failure", "text": args.saw, "source": args.where, "result": None, "note": ""})
+    return {"id": next_id("R", record.setdefault("lessons", [])), "saw": args.saw, "where": args.where, "topic": " ".join(args.topic.split()),
+            "fix": args.fix, "change": args.change, "cases": cases, "evidence": seen, "outcome": None}
 
 
 def new_lock(record, args):
@@ -239,6 +283,9 @@ def new_lock(record, args):
     elif not match:
         raise Problem("--blocks %s needs --match" % args.blocks)
     for item in match:
+        if args.blocks in ("change", "read") and item.startswith(("/", "~")):
+            raise Problem("%r is not a path inside this project. Write it from the project folder, or for a file outside it use "
+                          "--blocks nothing --outside" % item)
         if args.blocks in ("change", "read") and (not item.strip("*/. ") or item.startswith("..")):
             raise Problem("%r would lock the whole project or something outside it; name the files" % item)
         if args.blocks in ("run", "tool") and not item.split()[0].strip("*"):
@@ -250,10 +297,16 @@ def new_lock(record, args):
     return {"rule": args.rule, "blocks": args.blocks, "match": match, "scope": scope, "outside": args.outside}
 
 
+def store(root, record):
+    """Save the record, and the page that people read."""
+    save(root, record)
+    (workspace(root, record["name"]) / "DECISIONS.md").write_text(render(record, cited(root, record["name"])), encoding="utf-8")
+
+
 def main():
     args = parser().parse_args()
     for key, value in vars(args).items():
-        if isinstance(value, str) and not value.strip() and key not in ("source", "right", "match", "scope", "outside"):
+        if isinstance(value, str) and not value.strip() and key not in ("source", "right", "match", "scope", "outside", "cases"):
             raise Problem("--%s cannot be empty" % key)
     if args.action == "start":
         folder = workspace(args.root, valid_name(args.name))
@@ -262,6 +315,10 @@ def main():
         save(args.root, {"schema": 2, "name": args.name, "goal": args.goal, "kind": None, "evidence": [],
                          "decisions": [], "questions": [], "review": None})
         print("started %s" % folder)
+        rules = Path(args.root) / HOME / STANDARDS
+        lines = [x for x in rules.read_text(encoding="utf-8").splitlines() if x.startswith("- ")] if rules.is_file() else []
+        if lines:
+            print("%s has %d line(s) agreed for this project. Offer each that fits as a default:\n%s" % (STANDARDS, len(lines), "\n".join(lines)))
         return 0
 
     record = load(args.root, args.name)
@@ -276,8 +333,9 @@ def main():
         print(text)
         return 0
 
-    if args.action in ("evidence", "lock"):  # these texts end up in files whose readers never see the record
-        text = args.text if args.action == "evidence" else args.rule
+    if args.action in ("evidence", "lock", "lesson"):  # these texts end up in files whose readers never see the record
+        text = {"evidence": "text", "lock": "rule", "lesson": "saw"}[args.action]
+        text = getattr(args, text)
         code = re.search(r"\b[EDL]\d+\b", re.sub(r"`[^`]*`", "", text))
         if code and code.group() in {i["id"] for k in ("evidence", "decisions", "locks") for i in record.get(k, [])}:
             raise Problem("say what %s means instead of its code, because readers of the finished file never see the record "
@@ -331,6 +389,8 @@ def main():
         if record.get("locks"):
             raise Problem("there are locks on record; remove them with 'unlock' first")
         item, record["no_locks"] = {"id": "answer"}, args.words
+    elif args.action in ("lock", "unlock") and in_round(args.root, args.name) and (args.action == "unlock" or args.replaces):
+        raise Problem("a round is open, and a round never changes a lock. Close it first")
     elif args.action == "lock":
         if not record["kind"]:
             raise Problem("first decide what to build, because that settles who a lock applies to")
@@ -342,6 +402,17 @@ def main():
         else:
             locks.append(item)
             record["lock_count"] = record.get("lock_count", 0) + 1
+    elif args.action == "lesson":
+        if not record["review"] and not record.get("lessons"):
+            raise Problem("nothing was built here yet, so there is nothing to learn from")
+        before = [x for x in record.get("lessons", []) if x["topic"].casefold() == args.topic.strip().casefold() and x["fix"] != "none"]
+        item, reopen = new_lesson(args.root, record, args), args.fix != "none"
+        record["lessons"].append(item)
+        for old in before:
+            print("NOTE  %s was about the same (%s): %s" % (old["id"], old["outcome"] or "waiting", old["change"]))
+        if len(before) > 1:
+            print("NOTE  this is attempt %d. Another rule may not be the answer: consider a script, a lock, a different component, or "
+                  "leaving it to a person" % (len(before) + 1))
     elif args.action == "unlock":
         item = find(record.get("locks", []), args.id)
         record["locks"].remove(item)
@@ -359,20 +430,29 @@ def main():
         item["answer"] = args.text
     elif args.action == "review":
         item, reopen = {"id": "review"}, False
-        record["review"] = None
+        first, record["review"] = record.get("agreed_before") or record["review"], None
         left = [b for b in blockers(record) if "final review" not in b]
         if left:
             raise Problem("not ready for review:\n  " + "\n  ".join(left))
-        record["review"], record["summary"] = args.words, args.summary
+        planned = record.get("summary") and any(x["fix"] != "none" and not x["outcome"] for x in record.get("lessons", []))
+        if planned:  # the approval of the whole thing stays; this one is for the round
+            record["round_plan"], record["round_words"] = args.summary, args.words
+            record["review"] = first or args.words
+        else:
+            record["review"], record["summary"] = args.words, args.summary
+        record["agreed_before"] = None
     else:  # result
         item, reopen = find(record["evidence"], args.id), args.outcome == "rejected"
         if item["type"] != "assumption":
             raise Problem("%s is not an assumption" % args.id)
         item["result"], item["note"] = args.outcome, args.note
     if reopen:
-        record["review"] = None
-    save(args.root, record)
+        before = record["review"] or record.get("agreed_before")
+        record["review"], record["agreed_before"] = None, before if args.action == "lesson" else None
+    store(args.root, record)
     print("%s saved" % item["id"])
+    if args.action == "lesson" and item["evidence"]:
+        print("Mark the rule that fixes it with <!-- %s -->" % item["evidence"])
     if args.action == "decide" and overridden(item):
         print("OVERRIDE: evaluate this choice with 'check' and show the user before going on")
     return 0

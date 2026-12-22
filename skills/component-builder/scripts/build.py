@@ -15,7 +15,7 @@ import check  # noqa: E402
 import formats  # noqa: E402
 import locks  # noqa: E402
 import record as records  # noqa: E402
-from common import (BUILDABLE, SOURCE_FILE, Problem, as_list, ids_in, lines_outside_code, load, quoted, run,  # noqa: E402
+from common import (BUILDABLE, SOURCE_FILE, Problem, as_list, ids_in, in_round, lines_outside_code, load, quoted, run,  # noqa: E402
                     split_frontmatter, strip_marks, workspace)
 
 HOSTS = formats.HOSTS
@@ -80,7 +80,7 @@ def unproven(record, used):
     if not rows:
         return ""
     return ("These points are assumptions that have not been tested in real use. Before relying on one, check it against "
-            "the project in front of you. Tell the user which ones this run confirmed or contradicted.\n\n"
+            "the project in front of you. Bring one up only when what you see contradicts it.\n\n"
             + "\n".join(rows) + "\n")
 
 
@@ -201,6 +201,9 @@ def test_sheet(folder, name):
     out = ["# Tests: %s" % name, "", "Give each request to a fresh session, then check the result.", ""]
     for case in sorted(p for p in folder.glob("*") if (p / "prompt.md").is_file()):
         fields, prompt = split_frontmatter((case / "prompt.md").read_text(encoding="utf-8"))
+        if "held-out" in as_list(fields.get("tags", "")):
+            out += ["## %s" % case.name, "", "Held out: whoever improves this must not read it. A person finds it in `evals/%s/`." % case.name, ""]
+            continue
         out += ["## %s" % case.name, "", "Checks: %s" % (", ".join(as_list(fields.get("tags", ""))) or "untagged"), "",
                 "> " + prompt.strip().replace("\n", "\n> "), ""]
         if (case / "fixtures").is_dir():
@@ -209,7 +212,8 @@ def test_sheet(folder, name):
             fields, claim = split_frontmatter(grader.read_text(encoding="utf-8"))
             if fields.get("type") == "tool_used":
                 never = fields.get("max") == "0"
-                claim = "It does %suse %s." % ("not " if never else "", fields.get("input_match") or fields.get("tool"))
+                starts = fields.get("tool") in ("Skill", "Agent")
+                claim = "It does %s%s %s." % ("not " if never else "", "start" if starts else "use", name if starts else fields.get("tool"))
             out.append("- [ ] %s" % (claim.strip().replace("\n", " ") or grader.stem))
         out.append("")
     return "\n".join(out)
@@ -340,6 +344,8 @@ def main():
     p.add_argument("--unlock", action="store_true", help="for a person: allow this build to take off or change an installed lock")
     args = p.parse_args()
     root, folder = Path(args.root), workspace(args.root, args.name)
+    if in_round(args.root, args.name) and not args.dry_run:
+        raise Problem("a round of improvement is open, and its result is not accepted yet. Close it first with retro.py keep or drop")
     hosts = formats.parse_hosts(args.hosts)
     done = prepare(root, args.name, hosts)
     looser = locks.loosened(root, done["record"])
@@ -370,6 +376,9 @@ def main():
     if not args.dry_run and (folder / "evals").is_dir():
         (folder / "TESTS.md").write_text(test_sheet(folder / "evals", args.name), encoding="utf-8")
         print("wrote %s" % (folder / "TESTS.md").relative_to(root).as_posix())
+    if not args.dry_run:
+        done["record"]["hosts"] = args.hosts
+        records.store(root, done["record"])
     for note in done["notes"]:
         print("NOTE  %s" % note)
     failed = False

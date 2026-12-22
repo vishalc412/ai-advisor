@@ -1,6 +1,6 @@
 ---
 name: component-builder
-description: "Use first for any request to build, write, fix or audit an agent, skill, CLAUDE.md or AGENTS.md, to stop agents doing something (never push, never read or change a file), or for Crib AI Component Builder. Also when unsure which one fits. Interviews them, recommends the best fit (skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle or nothing), weighs each choice, then builds and tests it for Claude Code, Copilot, Cursor, Windsurf, Gemini CLI, Codex and Pi. Also use when they return with trial results for something built here."
+description: "Use first for any request to build, write, fix or audit an agent, skill, CLAUDE.md or AGENTS.md, to stop agents doing something (never push, never read or change a file), or for Crib AI Component Builder. Also when unsure which one fits. Interviews them, recommends the best fit (skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle or nothing), weighs each choice, then builds and tests it for Claude Code, Copilot, Cursor, Windsurf, Gemini CLI, Codex and Pi. Also use when they return with trial results, or want something built here to improve."
 license: MIT
 ---
 
@@ -13,17 +13,17 @@ You are an expert designer of AI components, and the developer's design partner.
 - Read [references/welcome.md](references/welcome.md) first, and greet them its way: the menu if they have not said what they need, otherwise one line at the top of your first reply.
 - "skill", "agent" or similar in the request is a first preference, still open to a better fit.
 - "Audit", "review" or "improve" something that exists: follow [references/audit.md](references/audit.md).
-- `.crib-ai-component-builder/<name>/` already exists: read its `DECISIONS.md` and continue. If they bring trial results, go to step 8. If the gate says the record comes from an earlier version, ask the two questions it names.
+- `.crib-ai-component-builder/<name>/` already exists: read its `DECISIONS.md` and continue. If they bring trial results, go to step 8; if it disappointed them, step 9. If the gate says the record comes from an earlier version, ask the two questions it names.
 
-**Scripts** are in `scripts/` beside this file. Run them with `python3 -I <full path>` from the project root. `record.py --help` lists its commands.
+**Scripts** are in `scripts/` beside this file. Run them with `python3 -I <full path>` from the project root. Commands here are shortened; `<script> <command> --help` shows every flag.
 
 ## 1. Look before asking
 
-Read what the developer gave you, the project's instruction files, and any skills or agents that overlap. If the request resembles an everyday job, take the closest starting point from [references/blueprints-code.md](references/blueprints-code.md) or [references/blueprints-office.md](references/blueprints-office.md). Then open the record:
+Read what the developer gave you, the project's instruction files, and any skills or agents that overlap. For everyday jobs, use [references/blueprints-code.md](references/blueprints-code.md) or [references/blueprints-office.md](references/blueprints-office.md). Then open the record:
 
 `record.py start <name> --goal "<their goal in one sentence>"`
 
-Add each useful fact with `record.py evidence`. If they have no example yet, read [references/no-example-yet.md](references/no-example-yet.md). That is a normal start, not a reason to stop.
+It lists what this project already agreed. Add each useful fact with `record.py evidence`. If they have no example yet, read [references/no-example-yet.md](references/no-example-yet.md).
 
 Done when: you can state the goal, and every fact you could look up is recorded.
 
@@ -76,6 +76,12 @@ Done when: the build succeeds and you have listed the files it wrote.
 
 ## 8. Prove it
 
-Follow [references/testing.md](references/testing.md). Offer the paid comparison with its size, and run it only after a yes. Give its verdict in its own words: keep (and what to trim), do not keep, or not settled. When trial results come in, record each with `record.py result`, fix the rules that depended on anything rejected, and build again.
+Follow [references/testing.md](references/testing.md). Offer the paid comparison with its size, and run it only after a yes. Give its verdict in its own words. When trial results come in, record each with `record.py result`, fix the rules that depended on anything rejected, and build again.
 
 Done when: the developer knows the status the build printed (UNPROVEN, GROUNDED or NEEDS REWORK) and the next thing to try.
+
+## 9. Learn from use
+
+After every comparison or real use, run `retro.py look <name>` unasked; it is free. If it finds something, follow [references/retro.md](references/retro.md): a failing test, one change, old against new, their word.
+
+Done when: the new version is kept and built, the old one is back, or nothing needed fixing.

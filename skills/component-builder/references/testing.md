@@ -47,7 +47,7 @@ Test the result the developer wants, not whether the steps were followed. A grad
 
 ## The paid comparison
 
-`prove.py <name>` runs each case with and without what you built, using Claude Code's own eval runner. It judges the cases the model got wrong in the trial, and lists the others so that you see what got worse. Without `--yes` it only prints how many agent runs that takes. Show that number and wait for a yes. An agent is run on the same model as the other side, so that only the instructions differ.
+`prove.py <name>` runs each case with and without what you built, using Claude Code's own eval runner. It judges the cases the model got wrong in the trial, and lists the others so that you see what got worse. Without `--yes` it only prints how many agent runs that takes. Show that number and wait for a yes. `--runs N` sets the runs per case, and `--allow-tools Write,Edit` is needed when the job writes files. An agent is run on the same model as the other side, so that only the instructions differ.
 
 | Verdict | Say |
 |---|---|
@@ -59,6 +59,8 @@ Test the result the developer wants, not whether the steps were followed. A grad
 Instruction files can be compared too: the runner ignores `CLAUDE.md`, so their text is handed over when the session starts. Locks are active in these runs.
 
 No Claude Code? The build writes `TESTS.md`, the same cases as a checklist for any coding agent. To compare, give the same request to two fresh sessions, with and without it, and let the developer compare them without knowing which is which. Call that an impression, not proof.
+
+A case tagged `held-out` is one that nobody looks at while changing the component. It shows whether an improvement also works beyond the tests it was written for. See [retro.md](retro.md).
 
 ## The first real trial
 

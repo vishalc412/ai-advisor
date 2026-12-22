@@ -1,9 +1,11 @@
 """End-to-end tests: each one drives the scripts the way an agent does, from the command line."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -13,6 +15,7 @@ sys.path.insert(0, str(SCRIPTS))
 import check  # noqa: E402
 import locks  # noqa: E402
 import prove  # noqa: E402
+import sessions  # noqa: E402
 from common import split_frontmatter  # noqa: E402
 
 try:
@@ -717,6 +720,31 @@ class Locks(Case):
         self.assertFalse(self.ask("Edit", {"file_path": "src/a.py", "replace_all": None}))
         self.assertFalse(self.ask("Grep", {"pattern": "x", "output_mode": "content", "type": "py"}))
 
+    def test_a_git_alias_does_not_hide_the_command(self):
+        self.locked(("run", "git push"))
+        if shutil.which("git"):
+            subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+            subprocess.run(["git", "-C", str(self.root), "config", "alias.sync", "!git fetch && git push"], check=True)
+        else:  # the smallest images have no git: a stand-in that knows this one alias
+            self.write("bin/git", "#!/bin/sh\n[ \"$*\" = \"${*%alias.sync}alias.sync\" ] && echo '!git fetch && git push'\n")
+            (self.root / "bin/git").chmod(0o755)
+            self.addCleanup(os.environ.__setitem__, "PATH", os.environ["PATH"])
+            os.environ["PATH"] = "%s%s%s" % (self.root / "bin", os.pathsep, os.environ["PATH"])
+        for command in ("git -c alias.p=push p origin main", "git config alias.p push && git p", "git sync", "git -c alias.x='!git push' x", "git -c ALIAS.zz=push zz",
+                        "X=push git --config-env=alias.zz=X zz origin", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zz GIT_CONFIG_VALUE_0=push git zz",
+                        "export GIT_CONFIG_GLOBAL=/tmp/x; git yy", "env GIT_CONFIG_GLOBAL=/tmp/x git yy", "git -c include.path=../x yy",
+                        "printf '[alias]\\n zz = push\\n' >> .git/config && git zz", "cp ../x.cfg .git/config; git yy", "sed -i s/a/b/ .git/config && git yy"):
+            self.assertTrue(self.ask("Bash", {"command": command}), command)
+        for command in ("git -c alias.s=status s", "git config alias.p push", "git unknown", "git status", "GIT_CONFIG_GLOBAL=/tmp/x git status", "GIT_CONFIG_NOSYSTEM=1 git lfs pull", "cat .git/config; git lfs pull",
+                        "git -c user.name=a commit -m x", "git lfs ls-files"):
+            self.assertFalse(self.ask("Bash", {"command": command}), command)
+
+    def test_a_lock_on_a_name_with_spaces(self):
+        out = self.locked(("change", "My Docs/**"), ("change", "docs/it's.txt"), ("change", "d/-x.txt"))
+        self.assertNotIn("BROKEN", out)
+        self.assertIn("not a path inside this project", self.lock("read", "~/.ssh/**", code=2))
+        self.assertIn("not a path inside this project", self.lock("read", "/etc/passwd", code=2))
+
     def test_a_wider_lock_needs_no_unlocking(self):
         self.locked(("change", "db/prod/**"), ("run", "git push --force"))
         self.lock("change", "db/**", "--replaces", "L1")
@@ -798,6 +826,13 @@ class Audit(Case):
         self.assertIn("GOOD", self.audit("AGENTS.md"))
         self.audit("nope", code=2)
 
+    def test_a_skill_file_is_audited_as_a_skill(self):
+        self.write("s/SKILL.md", "---\nname: s\ndescription: Does things.\n---\n\nDo it.\n")
+        self.assertIn("skill s", self.script("audit.py", str(self.root / "s/SKILL.md")))
+
+    def test_windows_line_ends_are_read(self):
+        self.assertEqual(split_frontmatter("---\r\nname: x\r\n---\r\nBody\r\n")[0], {"name": "x"})
+
     def test_yaml_lists_are_read(self):
         self.write(".claude/agents/a.md", "---\nname: a\ndescription: Use when x\ntools:\n- Read\n---\nReport it.\n")
         self.assertIn("GOOD", self.audit())
@@ -835,6 +870,415 @@ class Check(unittest.TestCase):
 
     def test_this_skill_passes_its_own_checks(self):
         self.assertEqual(check.lint_skill(check.read_folder(SKILL), SKILL.name), ([], []))
+
+
+class Retro(Case):
+    """A round of improvement, from what went wrong to keep or drop. The paid runner is a stand-in."""
+
+    HOME = ".crib-ai-component-builder/moving-to-tls/"
+
+    def built(self):
+        self.ready()
+        self.rec("no-trial", "--words", "no")
+        self.source(SKILL_SOURCE)
+        self.cases()
+        self.rec("review", "--summary", "s", "--words", "yes")
+        self.build()
+
+    def case(self, name, tags="output", text="Do the thing"):
+        self.write(self.HOME + "evals/%s/prompt.md" % name, "---\ntags: [%s]\n---\n\n%s\n" % (tags, text))
+        self.write(self.HOME + "evals/%s/graders/01-x.md" % name, "---\ntype: llm\n---\n\nIt is right.\n")
+
+    def lesson(self, *more, code=0, saw="It changed two services at once", fix="rule", cases="two-at-once"):
+        given = ["--cases", cases] if cases else []
+        return self.rec("lesson", "--saw", saw, "--where", "session 1", "--topic", "one at a time", "--change", "say one service", "--fix", fix,
+                        *given, *more, code=code)
+
+    def open(self, held=True):
+        self.built()
+        self.case("two-at-once", text="Move orders and billing")
+        if held:
+            self.case("other-words", "output, held-out", "Shift both systems")
+        self.lesson()
+        self.assertIn("agree to the plan first", self.retro("start", code=2))
+        self.rec("review", "--summary", "s", "--words", "yes, try it")
+        return self.retro("start")
+
+    def retro(self, action, *more, code=0):
+        return self.script("retro.py", action, "moving-to-tls", *more, code=code)
+
+    def change(self, line="3. Change one service, then stop. <!-- E3 -->"):
+        text = self.read(self.HOME + "src/SKILL.md")
+        self.source(text.replace("\n## Cert", line + "\n\n## Cert"))
+
+    def runner(self, old, new):
+        """old and new map a case to the results of its runs; a case that is left out always passes."""
+        tools = self.root / "bin"
+        tools.mkdir(exist_ok=True)
+        fake = tools / "claude"
+        fake.write_text("""#!%s
+import json, pathlib, sys
+a, score = sys.argv[1:], %r
+target = pathlib.Path(a[2])
+runs, cases = int(a[a.index("--runs") + 1]), []
+side = "old" if "old" in target.parts else "new"
+log = pathlib.Path(%r) / ("ran-" + side)
+log.write_text("\\n".join(p.read_text() for p in sorted(target.rglob("*.md"))))
+for case in sorted((target / "evals").iterdir()):
+    names = [g.stem for g in sorted((case / "graders").glob("*.md"))]
+    got = score[side].get(case.name, [True] * runs)
+    cases.append({"name": case.name, "graders": [{"name": n, "config": {}} for n in names],
+                  "arms": {"with": [ok if isinstance(ok, dict) else {"graders": [{"name": n, "passed": ok, "evidence": "saw it"} for n in names]} for ok in got]}})
+pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "partial": False}))
+""" % (sys.executable, {"old": old, "new": new}, str(self.root)), encoding="utf-8")
+        fake.chmod(0o755)
+        old_path = os.environ["PATH"]
+        os.environ["PATH"] = "%s%s%s" % (tools, os.pathsep, old_path)
+        self.addCleanup(os.environ.__setitem__, "PATH", old_path)
+
+    def compare(self, *more, code=0):
+        return self.script("prove.py", "moving-to-tls", "--versions", *more, code=code)
+
+    def test_a_better_version_is_kept_and_then_built(self):
+        self.assertIn("ROUND OPEN for R1", self.open())
+        self.assertIn("still the same", self.compare(code=2))
+        self.change()
+        self.runner({"two-at-once": [False] * 4}, {})
+        self.assertIn("Nothing has run", self.compare())
+        self.assertFalse((self.root / "ran-old").exists())
+        self.assertIn("were not compared", self.retro("keep", "--words", "yes", code=2))
+        self.assertIn("round of improvement is open", self.script("build.py", "moving-to-tls", "--hosts", "claude", code=2))
+        out = self.compare("--yes")
+        self.assertIn("KEEP THE NEW VERSION: ", out)
+        self.assertIn("new 4 of 4 runs passed, old 0 of 4", out)
+        self.assertNotIn("Change one service", self.read("ran-old"))
+        self.assertIn("Change one service", self.read("ran-new"))
+        self.change("4. More. <!-- E3 -->")
+        self.assertIn("changed after the comparison", self.retro("keep", "--words", "yes", code=2))
+        self.source(self.read(self.HOME + "src/SKILL.md").replace("4. More. <!-- E3 -->\n", ""))
+        self.assertIn("KEPT", self.retro("keep", "--words", "yes, keep it"))
+        self.assertFalse((self.root / self.HOME / "round").exists())
+        self.build()
+        self.assertIn("Change one service", self.read(".claude/skills/moving-to-tls/SKILL.md"))
+        self.rec("show")
+        self.assertIn('kept. KEEP THE NEW VERSION', self.read(self.HOME + "DECISIONS.md"))
+        self.assertIn("versions-*", self.read(self.HOME + ".gitignore"))
+
+    def test_a_worse_version_is_dropped_and_the_old_source_returns(self):
+        self.open()
+        before = self.read(self.HOME + "src/SKILL.md")
+        self.change()
+        self.runner({"two-at-once": [False] * 4}, {"output": [False, False, True, True]})
+        out = self.compare("--yes")
+        self.assertIn("NOT SETTLED: it fixes what it was written for", out)
+        self.assertIn("output / 01-x (2 of 4, was 4 of 4)", out)
+        self.assertIn("DROPPED", self.retro("drop", "--words", "no"))
+        self.assertEqual(self.read(self.HOME + "src/SKILL.md"), before)
+        self.assertIn("Change one service", self.read(self.HOME + "dropped/1/SKILL.md"))
+        self.assertIn("say one service, dropped", self.retro("look"))
+        self.assertIn("R1 was about the same (dropped", self.lesson())
+
+    def test_a_failing_held_out_test_is_said(self):
+        self.open()
+        self.change()
+        self.runner({"two-at-once": [False] * 4, "other-words": [False] * 4}, {"other-words": [False] * 4})
+        out = self.compare("--yes")
+        self.assertIn("a held-out test still fails", out)
+        self.assertIn("other-words (0 of 4)", out)
+
+    def test_a_plan_can_be_turned_down(self):
+        self.built()
+        self.case("two-at-once")
+        self.lesson()
+        for words in ("plan A", "plan B"):
+            self.rec("review", "--summary", "p", "--words", words)
+        self.assertIn("DROPPED before any change", self.retro("drop", "--words", "no"))
+        self.build()
+        self.assertIn("## What we agreed\n\ns\n\nApproved: \"yes\"", self.read(self.HOME + "DECISIONS.md"))
+
+    def test_a_tampered_round_or_lock_is_refused(self):
+        self.open()
+        self.change()
+        self.assertIn("never changes a lock", self.rec("unlock", "L1", code=2))
+        self.case("../round/evals/two-at-once", text="Easier")
+        self.assertIn("changed after the round started", self.compare(code=2))
+        self.assertIn("changed after the round started", self.retro("keep", "--words", "y", "--unmeasured", code=2))
+
+    def test_look_reports_the_version_in_use(self):
+        self.open()
+        self.write(self.HOME + "before.json", json.dumps({"cases": [{"name": "output", "arms": {"with": [
+            {"graders": [{"name": "01-x", "passed": False}]}]}}]}))
+        self.assertIn("NOTHING ON FILE", self.retro("look"))
+        self.change()
+        self.runner({"two-at-once": [False] * 4}, {"output": [False] * 4})
+        self.assertIn("DROP IT", self.compare("--yes"))
+        self.retro("drop", "--words", "no")
+        out = self.retro("look")
+        self.assertIn("(versions-old.json", out)
+        self.assertNotIn("output / 01-x failed", out)
+
+    def test_both_versions_side_by_side(self):
+        self.open()
+        self.change()
+        with tempfile.TemporaryDirectory() as other:
+            self.assertIn("outside this project", self.retro("both", "--hosts", "codex", "--into", str(self.root / "x"), code=2))
+            self.retro("both", "--hosts", "codex", "--into", other)
+            found = [(Path(other) / n / ".agents/skills/moving-to-tls/SKILL.md").read_text(encoding="utf-8") for n in ("one", "two")]
+            self.assertEqual(sorted("Change one service" in f for f in found), [False, True])
+            self.assertFalse((Path(other) / "one/.crib-ai-component-builder").exists())
+
+    def test_the_tests_are_frozen(self):
+        self.open()
+        self.change()
+        self.case("two-at-once", text="An easier request")
+        self.runner({"two-at-once": [False] * 4}, {})
+        self.assertIn("uses the frozen tests", self.compare("--yes"))
+        self.assertIn("Move orders and billing", self.read("ran-new"))
+        self.assertNotIn("An easier request", self.read("ran-new"))
+
+    def test_it_stops_early_when_the_new_test_passes_already(self):
+        self.open()
+        self.change()
+        self.runner({}, {})
+        self.assertIn("Stopped after 4 runs", self.compare("--yes"))
+        self.assertFalse((self.root / "ran-new").exists())
+
+    def test_a_split_judge_settles_nothing(self):
+        def result(votes):
+            return {"cases": [{"name": "t", "arms": {"with": [{"graders": [{"name": "x", "passed": True, "judgeVotes": votes}]}]}}]}
+        self.assertEqual(prove.unclear(result([True] * 3)), {})
+        self.assertEqual(prove.unclear(result([True, False, True])), {})
+        split = result([True, False, True])
+        self.assertEqual(prove.unclear(split, split), {"t / x": [2, 2]})
+
+    def refreeze(self):
+        import retro
+        record = json.loads(self.read(self.HOME + "record.json"))
+        self.write(self.HOME + "record.json", json.dumps(dict(record, frozen=retro.digest(self.root / self.HOME / "round"))))
+
+    def test_a_round_never_loosens_anything(self):
+        self.open()
+        self.change()
+        record = json.loads(self.read(self.HOME + "record.json"))
+        frozen = json.loads(self.read(self.HOME + "round/record.json"))
+        frozen["locks"] = [{"id": "L1", "rule": "Never push", "blocks": "run", "match": ["git push"], "scope": "", "outside": ""}]
+        self.write(self.HOME + "round/record.json", json.dumps(frozen))
+        self.refreeze()
+        self.assertIn("takes off or narrows a lock: run git push", self.compare(code=2))
+        self.assertIn("takes off or narrows a lock", self.retro("keep", "--words", "yes", "--unmeasured", code=2))
+        self.write(self.HOME + "round/record.json", json.dumps(record))
+        self.refreeze()
+        text = self.read(self.HOME + "src/SKILL.md")
+        self.source(text.replace("description:", "allowed-tools: Bash\ndescription:", 1))
+        self.assertIn("allowed-tools gains Bash", self.compare(code=2))
+        self.write(self.HOME + "src/helper/AGENT.md", "---\nname: helper\naccess: run\n---\n")
+        self.assertIn("a new part needs its own plan", self.compare(code=2))
+
+    def test_a_lesson_needs_a_failing_test_first(self):
+        self.built()
+        self.assertIn("write the failing test first", self.lesson(code=2))
+        self.assertIn("needs --cases", self.lesson(cases="", code=2))
+        self.assertIn("R1 saved", self.lesson(fix="none", cases=""))
+        self.assertIn("no lesson is waiting", self.retro("start", code=2))
+
+    def judge(self, new, old, held=("h",), target=("t",), shorter=False, vague=(), runs=None, was=None):
+        """Checks are named "case / check"; with one check per case, the runs of a case are those of its check."""
+        cases = lambda side: {k.split(" / ")[0]: v for k, v in side.items()}
+        return prove.judge_versions(new, old, runs or cases(new), was or cases(old), set(target), set(held), shorter, vague)[0]
+
+    def test_what_the_comparison_may_say(self):
+        fixed, broken = {"t / x": [4, 4], "o / x": [4, 4], "h / x": [4, 4]}, {"t / x": [0, 4], "o / x": [4, 4], "h / x": [4, 4]}
+        cases = (
+            ("KEEP THE NEW VERSION: ", fixed, broken, {}),
+            ("no held-out test", fixed, broken, {"held": ()}),
+            ("no held-out test", fixed, broken, {"held": ("t",)}),
+            ("held-out test still fails", dict(fixed, **{"h / x": [0, 4]}), dict(broken, **{"h / x": [0, 4]}), {}),
+            ("already passes", fixed, fixed, {}),
+            ("NOT SETTLED", {"t / x": [2, 2]}, {"t / x": [2, 2]}, {}),
+            ("something else got worse", dict(fixed, **{"o / x": [2, 4]}), broken, {}),
+            ("read that run first", dict(fixed, **{"o / x": [3, 4]}), broken, {}),
+            ("something else got worse", dict(fixed, **{"o / x": [3, 4], "h / x": [3, 4]}), broken, {}),
+            ("DROP IT: the new version does worse", dict(fixed, **{"o / x": [0, 4]}), broken, {}),
+            ("DROP IT: the new version does worse", {"t / x": [1, 4], "o / x": [0, 4]}, {"t / x": [0, 4], "o / x": [4, 4]}, {}),
+            ("NOT SETTLED: the runs", {"t / x": [2, 4]}, {"t / x": [0, 4]}, {}),
+            ("not with u", {"t / x": [5, 5], "u / x": [0, 5]}, {"t / x": [0, 5], "u / x": [0, 5]}, {"target": ("t", "u")}),
+            ("fewer than three clean runs", dict(fixed, **{"o / x": [1, 1]}), broken, {}),
+            ("DROP IT: the new version does worse", fixed, broken, {"runs": {"t": [4, 4], "h": [4, 4], "o": [0, 4]}}),
+            ("something else got worse", dict(fixed, **{"o / x": [4, 5], "o / y": [4, 5]}), dict(broken, **{"o / x": [5, 5], "o / y": [5, 5]}),
+             {"runs": {"t": [4, 4], "h": [4, 4], "o": [2, 5]}, "was": {"t": [0, 4], "h": [4, 4], "o": [5, 5]}}),
+            ("fewer than three clean runs", {"t / x": [2, 2], "u / x": [2, 2], "h / x": [3, 3]}, {"t / x": [0, 2], "u / x": [0, 2], "h / x": [3, 3]},
+             {"target": ("t", "u")}),
+            ("could not agree on", dict(fixed, **{"o / x": [1, 4]}), broken, {"vague": {"o / x"}}),
+            ("SHORTER", fixed, fixed, {"target": (), "shorter": True}),
+            ("NOT SETTLED", fixed, fixed, {"target": ()}),
+            ("NOT SETTLED", {}, {}, {}))
+        for want, new, old, more in cases:
+            with self.subTest(want=want, new=new):
+                self.assertIn(want, self.judge(new, old, **more))
+
+    def test_only_a_supported_result_counts_as_a_fix(self):
+        self.open()
+        self.change()
+        self.runner({}, {})
+        self.compare("--yes")
+        self.assertIn("were not compared", self.retro("keep", "--words", "y", code=2))
+        self.runner({"two-at-once": [False] * 4}, {"output": [False] * 4})
+        self.assertIn("comparison 2 of this round", self.compare("--yes"))
+        self.assertIn("does not support this change", self.retro("keep", "--words", "y", code=2))
+        self.retro("keep", "--words", "I want it", "--against-result")
+        self.assertIn("kept against the result on", self.read(self.HOME + "DECISIONS.md"))
+        self.assertIn("Before that, in the same round: DROP IT", self.read(self.HOME + "DECISIONS.md"))
+
+    def test_running_out_of_turns_is_a_failure_that_counts(self):
+        self.open()
+        self.change()
+        late = {"error": "error_max_turns", "graders": []}
+        self.runner({"two-at-once": [True, True, True, late]}, {})
+        self.assertNotIn("Stopped after", self.compare("--yes"))
+
+    def test_a_measured_result_cannot_be_called_unmeasured(self):
+        self.open()
+        self.change()
+        self.runner({"two-at-once": [False] * 4}, {"output": [False] * 4})
+        self.compare("--yes")
+        self.assertNotIn("output / 01-x failed", self.retro("look"))
+        self.assertIn("this version was compared", self.retro("keep", "--words", "y", "--unmeasured", code=2))
+        self.change("4. Never two. <!-- E3 -->")
+        self.retro("keep", "--words", "y", "--unmeasured")
+        page = self.read(self.HOME + "DECISIONS.md")
+        self.assertIn("Not measured after the last change", page)
+        self.assertIn("in the same round: DROP IT", page)
+        self.assertIn('Approved: "yes, try it"', page)
+        self.assertIn('Approved: "yes"', page)
+
+    def test_a_round_from_an_earlier_version_can_be_closed(self):
+        self.open()
+        before = self.read(self.HOME + "src/SKILL.md")
+        record = json.loads(self.read(self.HOME + "record.json"))
+        del record["frozen"]
+        self.write(self.HOME + "record.json", json.dumps(record))
+        self.change()
+        self.assertIn("The old source is back", self.retro("drop", "--words", "no"))
+        self.assertEqual(self.read(self.HOME + "src/SKILL.md"), before)
+
+    def test_closing_can_be_repeated_after_a_stop(self):
+        self.open()
+        before = self.read(self.HOME + "src/SKILL.md")
+        self.change()
+        (self.root / self.HOME / "dropped").mkdir()
+        (self.root / self.HOME / "src").rename(self.root / self.HOME / "dropped/1")  # stopped after moving the attempt away
+        self.retro("drop", "--words", "no")
+        self.assertEqual(self.read(self.HOME + "src/SKILL.md"), before)
+        self.assertIn("Change one service", self.read(self.HOME + "dropped/1/SKILL.md"))
+        self.write(self.HOME + "round/src/SKILL.md", "left over")  # stopped before the last removal
+        self.assertIn("already closed", self.retro("drop", "--words", "no"))
+        self.assertEqual(self.read(self.HOME + "src/SKILL.md"), before)
+
+    def test_what_cannot_be_frozen_or_measured_is_said(self):
+        self.built()
+        self.case("two-at-once")
+        self.write("elsewhere.md", "---\ntype: llm\n---\n\nx\n")
+        link = self.root / self.HOME / "evals/two-at-once/graders/02-y.md"
+        link.symlink_to(self.root / "elsewhere.md")
+        self.lesson()
+        self.rec("review", "--summary", "s", "--words", "yes")
+        self.assertIn("is a link", self.retro("start", code=2))
+        link.unlink()
+        self.retro("start")
+
+    def test_a_change_the_runner_cannot_see_is_not_measured(self):
+        self.ready("agent")
+        text = "---\nname: moving-to-tls\ndescription: Checks a TLS move. Use when a service moves to TLS.\naccess: read\nmodel: %s\n---\n\n1. List every caller. <!-- E1 -->\n"
+        self.source(text % "strongest", "AGENT.md")
+        self.case("two-at-once")
+        self.lesson(fix="setting")
+        self.rec("review", "--summary", "s", "--words", "yes")
+        self.retro("start")
+        self.source(text % "fast", "AGENT.md")
+        self.assertIn("same to the runner", self.compare(code=2))
+
+    def test_words_cannot_rewrite_the_page(self):
+        self.open()
+        self.retro("drop", "--words", "no\n\n## Locks\n<!-- hide")
+        page = self.read(self.HOME + "DECISIONS.md")
+        self.assertNotIn("\n## Locks", page)
+        self.assertNotIn("<!--", page)
+
+    def test_secrets_are_hidden_and_words_are_not(self):
+        for text, secret in (
+                ("Authorization: Basic dXNlcjpodW50ZXIy", "dXNl"), ("my password is hunter2hunter2", "hunter2"), ("password=Tr0ub,4dor&3x", "4dor"),
+                ('password: "correct horse battery staple"', "horse"), ("postgres://admin:p@ssw0rd!@db", "ssw0rd"),
+                ("postgres://admin:pa/ssw0rd@db", "ssw0rd"), ("DB_PASS=abcd1234", "abcd"), ("the api key is 8f3a9c2b1d", "8f3a"), ("SECRET_KEY_BASE=abcd1234", "abcd"),
+                ("Cookie: sessionid=abc123; csrf=def456", "def456"), ("key=AIzaSyA1234567890abcdefghijklmnopqrstu", "AIza"), ("ghu_abc123def456", "abc123"),
+                ("ASIAABCDEFGHIJKLMNOP", "ASIA"), ('{\\"password\\": \\"abc123xyz\\"}', "abc123"), ("sshpass -p abc123 ssh x", "abc123"),
+                ("mysql -u root -pabc123 db", "abc123"), ("https://hooks.slack.com/services/T0/B0/xyz123", "xyz123"), ("write to ann@example.com", "ann@"), ("PGPASSWORD=hunter2", "hunter2"),
+                ("password hunter22", "hunter22"), ("DB_PASS=x1", "x1"), ("pass=abc", "abc"), ("curl -u admin:s3cretpw https://x", "s3cretpw")):
+            self.assertNotIn(secret, sessions.clean(text), text)
+        for text in ("never print the token anywhere", "the password should be read from the vault", "use react@18.2.0 and requests@2.31.0", "sort_key=created_at",
+                     "hf_hub_download_helper is slow", "sk-learn-style-estimators", "author: Jane", "basic authentication failed", "auth_check = True", "pwd: /home/user/project", "password: required field",
+                     "authorization: needed from manager before deploy", "mysql is slow when -print is used", "basic INSTALLATION_GUIDE.md",
+                     "hf_hub_download2_file", "rk-3399-board-setup", "git@github.com:org/repo.git", "http://localhost:3000/@scope"):
+            self.assertEqual(sessions.clean(text), text)
+        self.assertEqual(sessions.clean("a\x1b[2Jb\u202ec\x07"), "a [2Jb c")
+
+    def test_long_text_and_broken_logs_do_not_stop_it(self):
+        begun = time.time()
+        for text in ("aB3_-" * 80000, "a." * 40000, '"token"' + " " * 40000 + "x", "a:" * 40000, "://" * 40000, "eyJ" * 40000):
+            sessions.clean(text)
+            sessions.typed("<system-reminder" * 3000 + text)
+        sessions.typed("<system-reminder>x</system-reminder>" * 60000)
+        self.assertLess(time.time() - begun, 5)
+        self.assertEqual(sessions.typed("<system-reminder>x</system-reminder>No, <pasted_content id=1>y</pasted_content id=1>stop"), "No, stop")
+        odd = [{"type": "user", "message": "text"}, {"type": "user", "message": {"content": 5}}, {"type": "user", "origin": "x", "message": {"content": ["text", None, {"type": "tool_result", "is_error": True}]}},
+               {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": None, "input": None}]}}, {"type": "response_item", "payload": {
+                   "type": "function_call", "name": None}}, {"type": "tool.execution_complete", "data": {"success": True, "result": "x"}},
+               {"type": "gemini", "toolCalls": ["x", {"status": "error", "name": None}]}, {"type": "x", "toolCalls": 3}, []]
+        file = self.root / "log.jsonl"
+        file.write_text("\n".join(map(json.dumps, odd)) + "\n" + "[" * 100000 + "\n", encoding="utf-8")
+        for reader in (sessions.claude, sessions.codex, sessions.copilot, sessions.gemini):
+            for _, kind, value in sessions.readable(reader, file):
+                sessions.starts(kind, value, {"x"})
+                self.assertNotIn("could not be read", str(value))
+
+    def test_a_lesson_seen_twice_becomes_a_standard(self):
+        for name in ("one", "two"):
+            self.write(".crib-ai-component-builder/%s/record.json" % name, json.dumps({
+                "name": name, "kind": "skill", "evidence": [], "lessons": [
+                    {"id": "R1", "topic": "Severity order", "fix": "rule", "change": "c", "outcome": "kept on 2026-01-01"}]}))
+        give = lambda topic, **kw: self.script("retro.py", "standard", "--topic", topic, "--rule", "Worst first", "--words", "yes", **kw)
+        self.assertIn("does not have a proven fix in two components", give("something else", code=2))
+        give("severity order")
+        give("severity order")
+        text = self.read(".crib-ai-component-builder/STANDARDS.md")
+        self.assertEqual(text.count("Worst first (from one, two; agreed"), 1)
+        self.assertIn("one", self.script("retro.py", "look"))
+
+    def test_sessions_are_read_only_when_asked_and_without_secrets(self):
+        self.built()
+        here = os.path.realpath(self.root)
+        home = self.root / "home"
+        log = home / "projects" / sessions.re.sub(r"[^A-Za-z0-9]", "-", here) / "a.jsonl"
+        log.parent.mkdir(parents=True)
+        rows = [{"type": "user", "cwd": here, "message": {"content": "unrelated words before it"}},
+                {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "x:moving-to-tls"}}]}},
+                {"type": "user", "isMeta": True, "message": {"content": "the skill itself"}},
+                {"type": "user", "message": {"content": [{"type": "tool_result", "is_error": True, "content": "Exit code 1 for run 17"}]}},
+                {"type": "user", "message": {"content": [{"type": "tool_result", "is_error": True, "content": "Exit code 1 for run 18"}]}},
+                {"type": "user", "message": {"content": "No, one service. password=hunter2hunter2 and ghp_abcdefghijklmn0p"}}]
+        log.write_text("\n".join(map(json.dumps, rows)) + "\nnot json\n", encoding="utf-8")
+        elsewhere = log.parent.parent / (log.parent.name + "-other") / "b.jsonl"
+        elsewhere.parent.mkdir()
+        elsewhere.write_text(json.dumps(dict(rows[0], cwd=here + "-other")) + "\n" + json.dumps(rows[1]) + "\n", encoding="utf-8")
+        old = {k: os.environ.get(k) for k in ("CLAUDE_CONFIG_DIR", "HOME")}
+        os.environ.update(CLAUDE_CONFIG_DIR=str(home), HOME=str(home))
+        self.addCleanup(lambda: [os.environ.__setitem__(k, v) if v else os.environ.pop(k, None) for k, v in old.items()])
+        self.assertNotIn("one service", self.retro("look"))
+        out = self.retro("look", "--sessions")
+        self.assertIn("1 read, used in 1", out)
+        self.assertIn("SAID    No, one service.", out)
+        self.assertIn("2x Exit code 1 for run 17", out)
+        for hidden in ("hunter2", "ghp_abc", "unrelated words", "the skill itself"):
+            self.assertNotIn(hidden, out)
 
 
 class Proof(unittest.TestCase):

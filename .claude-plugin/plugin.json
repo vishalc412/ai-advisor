@@ -1,6 +1,6 @@
 {
   "name": "crib-ai-component-builder",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Interviews you, tries the job without help first, builds only what the model gets wrong, turns \"never\" into locks and attacks them, for seven coding agents.",
   "author": { "name": "Vishal Chawla" },
   "license": "MIT",
