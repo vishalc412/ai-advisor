@@ -64,8 +64,8 @@ Three ideas explain most of the code:
 ## Set up
 
 ```
-git clone https://github.com/vishalc412/crib-builder
-cd crib-builder
+git clone https://github.com/vishalc412/ai-advisor
+cd ai-advisor
 python3 -m unittest discover -s tests
 python3 -I skills/component-builder/scripts/check.py skills/component-builder
 ```
@@ -348,7 +348,7 @@ It works in a throwaway folder, uses your own login, and makes one short paid ru
 
 ```
 export CLAUDE_CONFIG_DIR=$(mktemp -d)
-claude plugin marketplace add vishalc412/crib-builder
+claude plugin marketplace add vishalc412/ai-advisor
 claude plugin install ai-advisor@ai-advisor
 claude plugin list
 ```

@@ -31,11 +31,11 @@ It needs Python 3.9 or later, and nothing else. The trial and the comparison als
 **Claude Code**
 
 ```
-/plugin marketplace add vishalc412/crib-builder
+/plugin marketplace add vishalc412/ai-advisor
 /plugin install ai-advisor@ai-advisor
 ```
 
-**Other coding agents**: copy `skills/component-builder` into `.agents/skills/` in your project, or run `npx skills add vishalc412/crib-builder`.
+**Other coding agents**: copy `skills/component-builder` into `.agents/skills/` in your project, or run `npx skills add vishalc412/ai-advisor`.
 
 ## Use
 
