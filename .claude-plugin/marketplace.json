@@ -4,7 +4,7 @@
   "description": "Tools from the Knowledge Crib family.",
   "plugins": [
     {
-      "name": "crib-builder",
+      "name": "crib-ai-component-builder",
       "source": "./",
       "description": "Interviews you, recommends a skill, agent instruction file or bundle, weighs every choice you make, then builds and tests it for seven coding agents."
     }

@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-HOME = ".crib-builder"
+HOME = ".crib-ai-component-builder"
 KINDS = ("skill", "agent", "instructions", "prompt", "hook", "mcp", "script", "bundle", "nothing")
 PART_KINDS = tuple(k for k in KINDS if k not in ("bundle", "nothing"))
 BUILDABLE = ("skill", "agent", "instructions", "prompt")

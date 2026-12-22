@@ -34,6 +34,6 @@ Ask which ones to fix. Nothing is edited before the answer.
 
 - **Small fixes**: show the change, then edit the file after a yes. For an instruction file, always edit in place so that the team's other lines stay.
 - **A redesign of a skill or agent**: open a record and follow the main steps from step 1. Record what is worth keeping as `repo` evidence with the file as its source. Ask what goes wrong today, because the old file cannot tell you.
-- **Built by Crib Builder**: change `.crib-builder/<name>/src/` and build again, so that the record and the files agree.
+- **Built by Crib AI Component Builder**: change `.crib-ai-component-builder/<name>/src/` and build again, so that the record and the files agree.
 
 Run `audit.py` again afterwards and show both verdicts.

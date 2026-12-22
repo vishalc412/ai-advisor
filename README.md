@@ -1,6 +1,6 @@
-# Crib Builder
+# Crib AI Component Builder
 
-Tell Crib Builder what you need. It interviews you, recommends what to build, shows you where each choice leads, and writes it for seven coding agents.
+Tell Crib AI Component Builder what you need. It interviews you, recommends what to build, shows you where each choice leads, and writes it for seven coding agents.
 
 Part of the Knowledge Crib family.
 
@@ -25,15 +25,15 @@ It needs Python 3.9 or later, and nothing else.
 **Claude Code**
 
 ```
-/plugin marketplace add vishalc412/crib-builder
-/plugin install crib-builder@knowledge-crib
+/plugin marketplace add vishalc412/crib-ai-component-builder
+/plugin install crib-ai-component-builder@knowledge-crib
 ```
 
-**Other coding agents**: copy `skills/component-builder` into `.agents/skills/` in your project, or run `npx skills add vishalc412/crib-builder`.
+**Other coding agents**: copy `skills/component-builder` into `.agents/skills/` in your project, or run `npx skills add vishalc412/crib-ai-component-builder`.
 
 ## Use
 
-Call `/crib-builder:component-builder` in Claude Code and Crib greets you with a menu: create a skill, an agent or instructions, audit what you have, continue earlier work, or describe something else.
+Call `/crib-ai-component-builder:component-builder` in Claude Code and Crib AI greets you with a menu: create a skill, an agent or instructions, audit what you have, continue earlier work, or describe something else.
 
 Or skip the menu and ask in your own words:
 
@@ -44,7 +44,7 @@ Or skip the menu and ask in your own words:
 - "Should this be a skill or an agent?"
 - "I'm back with the results of the TLS trial"
 
-If your coding agent starts without it, call it by name: `/crib-builder:component-builder` in Claude Code. In our trials this was needed most often for "write a CLAUDE.md".
+If your coding agent starts without it, call it by name: `/crib-ai-component-builder:component-builder` in Claude Code. In our trials this was needed most often for "write a CLAUDE.md".
 
 ## What it writes
 
@@ -59,7 +59,7 @@ If your coding agent starts without it, call it by name: `/crib-builder:componen
 
 Shared instructions are written once in `AGENTS.md`, and `CLAUDE.md` and `GEMINI.md` import them. Hooks, MCP servers and scripts are designed with you, but made by hand rather than generated for each coding agent.
 
-Your decisions stay in `.crib-builder/<name>/`. Commit that folder: it explains why each rule exists. It holds your own words, so check it before making a repository public.
+Your decisions stay in `.crib-ai-component-builder/<name>/`. Commit that folder: it explains why each rule exists. It holds your own words, so check it before making a repository public.
 
 Full examples: [an agent for customer reviews](examples/customer-reviews/README.md), and [a TLS migration with no example to learn from](examples/tls-migration/README.md).
 

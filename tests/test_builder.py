@@ -55,7 +55,7 @@ class Case(unittest.TestCase):
                         "--effect", "an effect", *more, **kw)
 
     def source(self, text, path="SKILL.md", name="moving-to-tls"):
-        file = self.root / ".crib-builder" / name / "src" / path
+        file = self.root / ".crib-ai-component-builder" / name / "src" / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding="utf-8")
         return file
@@ -77,7 +77,7 @@ class Case(unittest.TestCase):
 
     def cases(self, name="moving-to-tls", tags=("should-trigger", "should-not-trigger", "output")):
         for tag in tags:
-            case = self.root / ".crib-builder" / name / "evals" / tag
+            case = self.root / ".crib-ai-component-builder" / name / "evals" / tag
             (case / "graders").mkdir(parents=True, exist_ok=True)
             (case / "prompt.md").write_text("---\ntags: [%s]\n---\n\nMove billing to TLS\n" % tag, encoding="utf-8")
             (case / "graders/01-x.md").write_text("---\ntype: llm\n---\n\nNames every caller.\n", encoding="utf-8")
@@ -307,8 +307,8 @@ class Components(Case):
         self.ready()
         self.source(SKILL_SOURCE)
         self.build()
-        self.assertIn("- [ ] Names every caller.", self.read(".crib-builder/moving-to-tls/TESTS.md"))
-        (self.root / ".crib-builder/moving-to-tls/evals/output/prompt.md").unlink()
+        self.assertIn("- [ ] Names every caller.", self.read(".crib-ai-component-builder/moving-to-tls/TESTS.md"))
+        (self.root / ".crib-ai-component-builder/moving-to-tls/evals/output/prompt.md").unlink()
         self.assertIn("no case tagged [output]", self.build(code=1))
 
     def test_codex_file_and_manual_start(self):

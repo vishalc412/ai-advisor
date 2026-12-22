@@ -5,4 +5,4 @@ timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-Hi, open Crib Builder
+Hi, open Crib AI Component Builder

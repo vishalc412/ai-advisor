@@ -4,7 +4,7 @@ Free checks run in every build. They show that the files are well formed and tra
 
 ## Write the cases
 
-Skills and agents ship with their tests. Write three to six in `.crib-builder/<name>/evals/<case-name>/`, from the interview. The build stops until each of these tags appears:
+Skills and agents ship with their tests. Write three to six in `.crib-ai-component-builder/<name>/evals/<case-name>/`, from the interview. The build stops until each of these tags appears:
 
 | Tag | The case |
 |---|---|

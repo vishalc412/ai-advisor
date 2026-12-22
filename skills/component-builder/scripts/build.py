@@ -186,7 +186,7 @@ def test_sheet(folder, name):
 
 def merge_block(existing, name, text):
     """Replace or append only this record's own section of a shared instruction file."""
-    start, end = "<!-- crib-builder:%s:start -->" % name, "<!-- crib-builder:%s:end -->" % name
+    start, end = "<!-- crib-ai-component-builder:%s:start -->" % name, "<!-- crib-ai-component-builder:%s:end -->" % name
     block = "%s\n%s\n%s" % (start, text.strip(), end)
     if existing.count(start) != existing.count(end) or existing.count(start) > 1:
         raise Problem("the shared instruction file has damaged markers for %s; repair them by hand" % name)
