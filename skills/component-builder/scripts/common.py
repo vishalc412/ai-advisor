@@ -21,6 +21,14 @@ class Problem(Exception):
     """An expected failure, shown to the caller without a traceback."""
 
 
+def read_text(path):
+    """Text that a person may have written with any editor."""
+    try:
+        return Path(path).read_bytes().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise Problem("%s is not UTF-8 text; save it as UTF-8 first" % path)
+
+
 def valid_name(name):
     if len(name) > 64 or not NAME.fullmatch(name):
         raise Problem("name must be 1-64 lowercase letters, digits and single hyphens: %r" % name)
@@ -49,10 +57,20 @@ def load(root, name):
     path = workspace(root, name) / "record.json"
     if not path.is_file():
         raise Problem("no record at %s; run record.py start first" % path)
+    record = read_json(path)
+    if {"name", "goal", "kind", "evidence", "decisions", "questions"} - set(record):
+        raise Problem("%s is incomplete; restore it from your version control" % path)
+    return record
+
+
+def read_json(path):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(read_text(path))
     except ValueError as error:
-        raise Problem("%s is not valid JSON: %s" % (path, error))
+        raise Problem("%s is not valid JSON, for example after a merge conflict: %s" % (path, error))
+    if not isinstance(data, dict):
+        raise Problem("%s is not what this tool wrote; restore it from your version control" % path)
+    return data
 
 
 def save(root, record):
@@ -64,7 +82,7 @@ def save(root, record):
 
 def split_frontmatter(text):
     """Return (fields, body). Reads flat YAML: plain, quoted and folded strings."""
-    text = text.replace("\r\n", "\n")
+    text = text.lstrip("\ufeff").replace("\r\n", "\n")
     if not text.startswith("---\n"):
         return {}, text
     end = text.find("\n---", 3)
@@ -92,10 +110,10 @@ def split_frontmatter(text):
 
 
 def as_list(value):
-    """Read a flat list written as "a, b", "[a, b]" or one "- a" per line."""
+    """Read a flat list written as "a, b", "[a, b]" or one "- a" per line. A comma inside {braces} belongs to its item."""
     if value.startswith("- "):
         value = ",".join(re.split(r"(?:^|\s)-\s+", value))
-    return [v.strip().strip("\"'") for v in value.strip().strip("[]").split(",") if v.strip().strip("\"'")]
+    return [v.strip().strip("\"'") for v in re.split(r",(?![^{}]*\})", value.strip().strip("[]")) if v.strip().strip("\"'")]
 
 
 def lines_outside_code(text):
@@ -127,6 +145,11 @@ def quoted(value):
     return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
+def plain_name(name):
+    """A name for YAML, which would read on, null, 123 or 2026-01-01 as something else than text."""
+    return name if name[0].isalpha() and name not in ("on", "off", "yes", "no", "y", "n", "true", "false", "null") else quoted(name)
+
+
 def run(main):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -135,4 +158,7 @@ def run(main):
         sys.exit(main() or 0)
     except Problem as error:
         print("STOP: %s" % error, file=sys.stderr)
+        sys.exit(2)
+    except OSError as error:
+        print("STOP: %s%s" % (error.strerror or error, ": %s" % error.filename if error.filename else ""), file=sys.stderr)
         sys.exit(2)

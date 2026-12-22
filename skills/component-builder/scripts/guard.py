@@ -26,7 +26,7 @@ PATH_KEYS = ("file_path", "filePath", "path", "notebook_path", "dir_path", "abso
 UNKNOWN = "\x06"  # stands for text only the shell will know, such as an unset variable
 WILD = re.compile(r"\[[^\]]*\]|[*?\x06]")
 CODE = re.compile(r"(?:python|pypy|node|deno|bun|perl|ruby|php|osascript|awk|gawk|mawk)[\d.]*$")
-STARTS_OTHERS = re.compile(r"system|popen|subprocess|exec|spawn|child_process|Open3|shell|`", re.I)
+STARTS_OTHERS = re.compile(r"system|popen|subprocess|(?<![\w.])exec\s*\(?\s*['\"`]|exec[lv]|execSync|execFile|spawn|child_process|Open3|shell|`", re.I)
 DESTROYS = re.compile(r"rmtree|remove|unlink|rename|move|delete|rmdir|rmSync|\brm\b|rm_r|truncate|FileUtils|copytree", re.I)
 COPIES = {"cp", "scp", "rsync", "install", "ditto", "ln", "mv"}
 SAFE = {"cat", "ls", "head", "tail", "less", "more", "wc", "diff", "grep", "egrep", "fgrep", "rg", "ag", "stat", "file", "echo",
@@ -46,6 +46,16 @@ WRAPPERS = {"sudo": "ugChprtTURD", "env": "uC", "xargs": "ILnPsdEa", "nice": "n"
             "setsid": "", "coproc": "", "then": "", "do": "", "else": "", "elif": "", "if": "", "while": "", "until": "", "!": "", "{": "", "}": ""}
 LONG_VALUES = {"--user", "--group", "--chdir", "--signal", "--kill-after", "--interval", "--max-args", "--max-procs", "--adjustment",
                "--unset", "--delimiter", "--arg-file", "--host", "--prompt"}
+LAUNCHERS = {"uv": ("run",), "npm": ("exec", "x"), "pnpm": ("exec", "dlx"), "yarn": ("exec", "dlx"), "bun": ("x",), "poetry": ("run",), "pipenv": ("run",)}
+FIND_RUNS = {"-exec", "-execdir", "-ok", "-okdir"}
+REFS_GIT = {"branch", "tag", "push", "fetch", "switch", "merge", "rebase", "pull", "cherry-pick", "revert"}  # their plain words are not files
+WRITES_TO = {  # command -> (options that name a file it writes, options that take a value)
+    "curl": ("ocD", "AbcCdDeEFhHKmoPQrtTuUwxXyYz"), "wget": ("Ooa", "OoaPeitTwQDARIUlB"), "sort": ("o", "ktSTo"), "tree": ("o", "LPIHTo"),
+    "psql": ("oL", "cdfFhLopPRTUv"), "less": ("oO", "bhjkoOpPtTxyz")}
+FILE_TOOLS = SAFE | SWEEPING | COPIES | WRITES_TO.keys() | {  # for others, a single word such as db or build is a subcommand or a server
+    "touch", "mkdir", "tar", "zip", "unzip", "gzip", "bzip2", "xz", "7z", "dd", "split", "sed", "awk", "gawk", "perl", "ruby", "find", "tee", "patch",
+    "vi", "vim", "nvim", "nano", "ed", "ex", "emacs", "code", "black", "ruff", "isort", "autopep8", "yapf", "prettier", "eslint", "biome", "gofmt",
+    "rustfmt", "clang-format", "sqlfluff", "chgrp", "setfacl", "chattr", "sqlite3", "git"}
 DECODERS = {"base64", "xxd", "openssl", "rev", "tr", "gunzip", "zcat", "gzip"}
 INTERPRETERS = {"sh", "bash", "zsh", "dash", "ksh", "eval", "source", "."}
 DOCUMENT = re.compile(r"<<(-?)[ \t]*((?:'[^']*'|\"[^\"]*\"|\\.|[^\s;|&<>()'\"\\])+)")
@@ -92,6 +102,11 @@ def picks(words, found, deep):
     return (words[0] == found[0] or like(found[0], words[0].replace(UNKNOWN, "*"))) and picks(words[1:], found[1:], deep)
 
 
+def touched(patch):
+    """The files in a patch of the *** Begin Patch kind."""
+    return re.findall(r"^\s*\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+?)\s*$", patch, re.M)
+
+
 class Call:
     """One tool call, reduced to the paths it touches and the commands it runs."""
 
@@ -118,7 +133,7 @@ class Call:
         found = [s for k in PATH_KEYS if k in self.input for s in self.strings(self.input[k])]
         for text in self.strings():
             if "*** Begin Patch" in text:
-                found += re.findall(r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+?)\s*$", text, re.M)
+                found += touched(text)
         return found
 
     def full(self, path, cwd):
@@ -217,8 +232,9 @@ class Call:
         """The command line in this call, if there is one."""
         name, given = self.tool.lower(), self.input
         text = next((given[k] for k in ("command", "cmd", "script") if isinstance(given.get(k), (str, list)) and given[k]), None)
-        if text is None and re.search(r"process|stdin|terminal|shell|exec|repl", name):
-            text = next((given[k] for k in ("input", "chars", "code", "value") if isinstance(given.get(k), str)), None)
+        if text is None and re.search(r"process|stdin|terminal|shell|exec|repl|bash|command|tmux|send_", name):
+            text = next((given[k] for k in ("input", "chars", "keys", "code", "value") if isinstance(given.get(k), str)), None)
+            text = text and re.sub(r"(?i)\{(?:enter|return)\}", "\n", text)
         args = given.get("args")
         if isinstance(args, list) and name not in SHELLS:
             text = (text if isinstance(text, list) else [text] if text else []) + args
@@ -232,7 +248,7 @@ class Call:
             text = self.shell_text() or ""
             if len(text) > 200000:
                 raise Unclear("it is too long to check; put it in a file with your editing tool, or split it")
-            where = os.path.join(self.cwd, str(self.input.get("workdir") or self.input.get("dir_path") or self.input.get("cwd") or ""))
+            where = os.path.join(self.cwd, str(self.input.get("workdir") or self.input.get("dir_path") or self.input.get("directory") or self.input.get("cwd") or ""))
             shell = Shell(self)
             shell.run(text.replace("\\", "/") if self.tool.lower() == "powershell" else text, where)
             self.line = shell.done
@@ -324,6 +340,7 @@ def tokens(text):
         elif c == "$" and VARIABLE.match(text, i):
             found = VARIABLE.match(text, i)
             fallback = re.match(r":?[-=](.*)", found[2] or "", re.S)
+            inner += [a or b for a, b in re.findall(r"\$\(([^()]*)\)|`([^`]*)`", found[2] or "")]
             word = (word or "") + ("\5" if quote else "\1") + (found[1] or found[3]) + ("=" + fallback[1] if fallback else "") + "\2"
             i = found.end()
         elif quote:
@@ -387,6 +404,7 @@ class Command:
             words = words[:1] + words[3 if valued else 2:]
         self.words = words
         self.second = words[1] if self.first == "git" and len(words) > 1 else ""
+        self.top, self.program = self.cwd, None
 
     def says(self):
         """What it prints, when that can be known."""
@@ -517,14 +535,18 @@ class Shell:
             while words and (words[0].startswith("-") and len(words[0]) > 1 or name == "env" and re.match(r"\w+=", words[0]) or
                              name == "timeout" and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", words[0])):
                 option, words = words[0], words[1:]
+                if name == "xargs" and re.match(r"-a|--arg-file", option):
+                    taken = taken + ([re.sub(r"^(?:-a|--arg-file=)", "", option)] if len(option) > 2 and option != "--arg-file" else words[:1])
                 if option.startswith("GIT_CONFIG"):
                     self.values.update([option.split("=", 1)])
                 if name == "env" and option in ("-S", "--split-string") and words:
                     words = words[0].split() + words[1:]
                 elif words and (option in LONG_VALUES or len(option) == 2 and option[1] in WRAPPERS[name]):
                     words = words[1:]
-            if name == "xargs" and source:
-                words = words + (source.lists() or [])
+            if name == "xargs":
+                files = [self.script(w, cwd) for w in taken + (source.words[1:] if source and source.first == "cat" else []) if not w.startswith("-")]
+                told = " ".join(fed + [t for t in files if t] + ([source.says()] if source and not source.lists() else [])).split()
+                words = words + ((source.lists() if source else None) or []) + told[:2000]
         first = words[0] if words else ""
         if first in ("export", "declare", "local", "readonly", "typeset"):
             for word in words[1:]:
@@ -547,6 +569,7 @@ class Shell:
             raise Unclear("what it hands to eval cannot be seen")
         command = Command(words, written, taken, cwd, fed)
         self.done.append(command)
+        command.top = (self.call.home(command.cwd) if first == "git" else None) or self.call.root
         cwd = command.cwd if first != "git" else cwd
         name, args = command.first, words[1:]
         for target in written + (args if name == "tee" else []):
@@ -579,6 +602,7 @@ class Shell:
             if source and source.second in ("diff", "show", "format-patch"):
                 fed = fed + ["+++ b/" + w for w in source.words[2:] if not w.startswith("-")]
             command.fed = fed + [t for t in (self.script(a, cwd) for a in args + taken if not a.startswith("-")) if t]
+        texts += launched(command)
         if name in INTERPRETERS:
             texts += fed if name != "eval" else [" ".join(args)]
             for n, word in enumerate(args if name != "eval" else []):
@@ -595,6 +619,43 @@ class Shell:
             if text:
                 self.run(text, cwd, depth + 1)
         return command, cwd
+
+
+def launched(command):
+    """The commands that this one was told to start, as shell text."""
+    first, second, words = command.first, command.second, command.words
+    out = [b for a, b in zip(words[1:], words[2:]) if first in ("su", "script", "npx", "npm", "flock", "fish") and re.fullmatch(r"-\w*c|--call|--command", a)]
+    if second == "rebase":
+        out += [b for a, b in zip(words, words[1:]) if a in ("-x", "--exec")] + [w.split("=", 1)[1] for w in words if w.startswith("--exec=")]
+    rest = []
+    if first == "trap":
+        out += words[1:2]
+    elif first == "ssh":
+        out += [" ".join(words[n:]) for n in range(2, min(len(words), 6))]
+    if second == "submodule" and "foreach" in words:
+        rest = words[words.index("foreach") + 1:]
+        out += rest[-1:]
+    elif words[2:3] == ["run"] and second == "bisect":
+        rest = words[3:]
+    elif first in ("npx", "bunx", "uvx", "parallel", "flock"):
+        rest = words[1:words.index(":::")] if ":::" in words else words[1:]
+    elif words[1:2] and words[1] in LAUNCHERS.get(first, ()):
+        rest = words[2:]
+    elif first == "find":
+        for n, word in enumerate(words):
+            if word in FIND_RUNS:
+                end = next((i for i in range(n + 1, len(words)) if words[i] in (";", "+")), len(words))
+                out.append(quote(words[n + 1:end]))
+    for n, word in enumerate(rest):  # its own options come first, and each may have a value
+        if not word.startswith("-"):
+            out.append(quote(rest[n:]))
+            if not (n and rest[n - 1].startswith("-") and rest[n - 1] != "--") and not (first == "flock" and n + 1 < len(rest) and len(out) < 2):
+                break
+    return out
+
+
+def quote(words):
+    return " ".join("'%s'" % w.replace("'", "'\\''") for w in words)
 
 
 def runs(words, wanted):
@@ -635,6 +696,15 @@ def named(command):
             word, word.split("=", 1)[-1]}
         bits |= {b.rsplit("@", 1)[-1] for b in bits} | ({b.rsplit(":", 1)[-1] for b in bits} if first in ("git", "docker") else set())
         out.append([b for b in bits if b and b != UNKNOWN and "\n" not in b])
+    if first not in FILE_TOOLS and not CODE.match(first):
+        out = [[b for b in bits if re.search(r"[/.]", b) or WILD.search(b) or os.path.isfile(os.path.join(command.cwd, b))] for bits in out]
+    if second in REFS_GIT:
+        return []
+    if second == "checkout":  # the name of a new branch
+        out = [bits for i, bits in enumerate(out) if words[1 + i] not in ("-b", "-B", "--orphan")]
+    if second:
+        top = lambda b: re.sub(r"^:(?:/|\(top\))", "", b)
+        out = [[command.top + "/" + top(b) if top(b) != b else "./**/" + b if second in SWEEPING_GIT and b[:1] == "*" else b for b in bits] for bits in out]
     pattern_first = first in ("grep", "egrep", "fgrep", "rg", "ag", "sed", "jq") or second == "grep"
     if pattern_first and not {"-e", "-f", "--files"} & set(words):
         plain = [i for i, word in enumerate(words[2 if second else 1:]) if not word.startswith("-")]
@@ -644,6 +714,8 @@ def named(command):
 
 def patched(command):
     """The files a patch would change."""
+    if command.first in ("apply_patch", "applypatch"):
+        return touched("\n".join(command.fed + command.words[1:]))
     text = "\n".join(command.fed).replace("\\n", "\n") if command.first == "patch" or command.second in ("apply", "am") else ""
     names = re.findall(r"^(?:---|\+\+\+|rename to|rename from) (?:\"?)([^\t\n\"]+)", text, re.M)
     return [n for name in names for n in (name, name.split("/", 1)[-1]) if n != "/dev/null"]
@@ -656,8 +728,18 @@ def program(command):
     return "\n".join([w for w in command.words[1:] if re.search(r"[\s('\"]", w)] + command.fed)
 
 
-def program_names(text):
-    quoted = [m[1] for m in re.findall(r"(['\"`])((?:(?!\1)[^\n]){1,300})\1", text)]
+def program_names(command):
+    """What a program may use as a path: every string in it, and every word with a slash, but no words from the middle of a sentence."""
+    if command.program is None:
+        command.program = list(dict.fromkeys(find_names(program(command))))
+    return command.program
+
+
+def find_names(text):
+    strings = re.compile(r"(['\"`])((?:(?!\1)[^\n]){1,300})\1")
+    quoted = [m[1] for m in strings.findall(text)]
+    if not STARTS_OTHERS.search(text.replace("`", "")):
+        text = strings.sub(lambda m: " " if re.search(r"\w \w+ \w", m[2]) else m[0], text)
     bare = [t for t in re.findall(r"[\w.~/*@-]+", text) if ("/" in t or t[0] == ".") and re.search(r"[a-zA-Z]", t)]
     return [t for t in quoted + bare if re.search(r"\w", t)]
 
@@ -666,8 +748,20 @@ def outputs(command):
     """Files that a command which normally only reads was told to write."""
     words, plain = command.words, [w for w in command.words[1:] if not w.startswith("-")]
     out = [w.split("=", 1)[1] for w in words if w.startswith("--output=")]
-    out += [b for a, b in zip(words, words[1:]) if a == "--output" or a == "-o" and command.first in ("sort", "tree", "less", "psql", "curl")]
-    out += [w[2:] for w in words if command.first == "sort" and re.match(r"-o.", w)]
+    out += [b for a, b in zip(words, words[1:]) if a in ("--output", "--dump-header", "--cookie-jar", "--output-document", "-fprint", "-fprintf", "-fls")]
+    out += [w.split("=", 1)[1] for w in words if w.startswith("--output-document=")]
+    files, valued = WRITES_TO.get(command.first, ("", ""))
+    for n, word in enumerate(words):  # -o file, -ofile and -so file
+        letter = next((i for i, c in enumerate(word) if i and c in valued), 0) if re.match(r"-\w", word) else 0
+        if letter and word[letter] in files:
+            out += [word[letter + 1:]] if word[letter + 1:] else words[n + 1:n + 2]
+    if command.first in ("curl", "wget"):  # the name comes from the address
+        into = next((b for a, b in zip(words, words[1:]) if a in ("--output-dir", "-P", "--directory-prefix")), ".")
+        out += [into + "/" + n for n in (out if into != "." else [])]
+        if command.first == "wget" or any(re.fullmatch(r"-[a-zA-Z]*O[a-zA-Z]*|--remote-name(?:-all)?", w) for w in words):
+            out += [into + "/" + os.path.basename(re.sub(r"[?#].*", "", w)) for w in plain if "/" in w]
+    if command.first == "sed":
+        out += [t.strip() for w in plain for t in re.findall(r"(?:^|[;\n{}/|0-9gpI$])\s*[wW]\s+([^\n;}]+)", w)]
     return out + (plain[1:2] if command.first in ("uniq", "xxd") else [])
 
 
@@ -693,20 +787,22 @@ def changes(call, c, match, own):
         return True
     text = program(c)
     if text and not (first.endswith("awk") and ">" not in text):
-        if any(call.reaches(n, match, where, bool(DESTROYS.search(text))) for n in program_names(text)):
+        deep = bool(DESTROYS.search(text))
+        if any(call.reaches(n, match, where, deep) for n in program_names(c)):
             return True
-    acting = first == "find" and bool({"-delete", "-exec", "-execdir", "-ok"} & set(words))
+    acting = first == "find" and bool(({"-delete"} | FIND_RUNS) & set(words))
     in_place = any(re.match(r"-\w*i|--in-place", w) for w in words)
     if first in SAFE or second in SAFE_GIT or first == "find" and not acting or (first == "sed" or first.endswith("awk")) and not in_place:
         return False
     if first == "sqlite3" and "-readonly" in words:
         return False
-    if first == "find" and "-exec" in words and words[words.index("-exec") + 1:][:1] and os.path.basename(
-            words[words.index("-exec") + 1]) in SAFE:
+    if first == "find" and "-delete" not in words and all(os.path.basename(b) in SAFE for a, b in zip(words, words[1:]) if a in FIND_RUNS):
         return False
     paths = named(c)
     if first == "tar" and re.match(r"-?\w*[ct]|--create|--list", " ".join(words[1:2])):
         paths = [b for a, b in zip(words[1:], words[2:]) if re.match(r"-?\w*f$", a)]
+    if first in ("unzip", "7z") and "-d" not in words and call.inside(".", match, where):  # it lands in the folder it runs in
+        return True
     if first in COPIES:
         whole = any(re.match(r"-[a-zA-Z]*[rRa]|--recursive|--archive", w) for w in words[1:]) and first != "ln"
         lost = copy_ends(c)[1] if "--delete" in " ".join(words) else copy_ends(c)[0] if first == "mv" else []
@@ -722,6 +818,8 @@ def changes(call, c, match, own):
         return False  # brings back the committed lock
     if second == "reset":
         return "--hard" in words and bool(call.present(match))
+    if second in ("checkout", "switch") and any(re.fullmatch(r"-[a-zA-Z]*f[a-zA-Z]*|--force|--discard-changes", w) for w in words) and call.present(match):
+        return True
     if any(call.inside(p, match, where) and keep is None for p in paths):
         return True
     deep = first in SWEEPING or second in SWEEPING_GIT or acting
@@ -732,9 +830,9 @@ def reads(call, c, match):
     where, words, first, second = c.cwd, c.words, c.first, c.second
     if any(call.reaches(t, match, where) for t in c.taken):
         return True
-    if any(call.reaches(n, match, where) for n in program_names(program(c))):
+    if any(call.reaches(n, match, where) for n in program_names(c)):
         return True
-    if first in NAMES_ONLY or second in NAMES_ONLY_GIT or first == "find" and not {"-exec", "-execdir"} & set(words):
+    if first in NAMES_ONLY or second in NAMES_ONLY_GIT or first == "find" and not FIND_RUNS & set(words):
         return False
     if first in ("rg", "ag") and "--files" in words or first == "ln" and any(re.match(r"-\w*s", w) for w in words):
         return False
@@ -771,6 +869,8 @@ def reads(call, c, match):
         rest = os.path.relpath(file, os.path.realpath(call.root))
         if any(like(p, w) for w in without for p in rest.split("/")) or any(like(rest, w) for w in without):
             return False
+        if second == "grep" and not {"--no-index", "--untracked"} & set(words) and not call.tracked(file):
+            return False  # git grep only looks at what is in git
         return (hidden or "/." not in "/" + rest) and (
             not only or any(like(os.path.basename(file), o.split("/")[-1]) for o in only))
 
@@ -790,7 +890,8 @@ def shell_breaks(call, rule):
                 return True
         elif kind == "run":
             text = program(c)
-            bits = re.findall(r"[\w./*-]+", text) if STARTS_OTHERS.search(text) else []
+            backtick = re.match(r"perl|ruby|php", c.first)  # elsewhere it only quotes
+            bits = re.findall(r"[\w./*-]+", text) if STARTS_OTHERS.search(text if backtick else text.replace("`", "")) else []
             if runs(c.words, match.split()) or any(runs(bits[i:], match.split()) for i in range(len(bits))):
                 return True
         elif (changes(call, c, match, rule.get("own")) if kind == "change" else reads(call, c, match)):
@@ -827,11 +928,18 @@ def tool_name(name):
     return re.sub(r"^mcp|[_/.:-]", "", name.lower())
 
 
+def same_tool(tool, match):
+    """Also the longer names that a server gets when a plugin or the coding agent itself brings it."""
+    named, server = tool_name(match), re.fullmatch(r"mcp__(.+?)__(.+)", match)
+    longer = ["mcp__plugin_*_%s__%s" % server.groups(), "%s-mcp-server-%s" % server.groups()] if server else []
+    return like(tool, match) or like(tool_name(tool), named) or any(like(tool, m) for m in longer)
+
+
 def breaks(call, rule):
     tool, kind = call.tool.lower(), rule["kind"]
     short = re.split(r"__|/", tool)[-1]
     if kind == "tool":
-        return like(tool, rule["match"].lower()) or like(tool_name(tool), tool_name(rule["match"]))
+        return same_tool(tool, rule["match"].lower())
     known = READERS | SEARCHERS | LISTERS | WRITERS | QUIET
     if tool not in known and call.shell_text():
         try:

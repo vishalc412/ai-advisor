@@ -20,8 +20,9 @@ import record as records  # noqa: E402
 import sessions  # noqa: E402
 from common import (HOME, ROUND, SOURCE_FILE, STANDARDS, Problem, as_list, home, in_round, load, run, split_frontmatter,  # noqa: E402
                     strip_marks, workspace)
-from formats import ACCESS  # noqa: E402
+from formats import ACCESS, parse_hosts  # noqa: E402
 
+JUNK = (".DS_Store", "Thumbs.db", "desktop.ini")  # file managers write these by themselves
 WIDENS = ("connections", "skills", "allowed-tools")
 
 
@@ -59,7 +60,10 @@ def from_proof(folder, shown):
         except ValueError:
             return ["%s cannot be read; run the comparison again" % file.name], []
         hidden = prove.held_out(folder / "evals")
-        with_it = prove.checks(result, "with", True)
+        try:
+            with_it = prove.checks(result, "with", True)
+        except (AttributeError, KeyError, TypeError):
+            return ["%s cannot be read; run the comparison again" % file.name], []
         for name, (passed, runs) in sorted(with_it.items()):
             case, check = name.split(" / ", 1)
             if passed == runs:
@@ -146,7 +150,7 @@ def look(args):
 def digest(folder):
     """A fingerprint of the source, so that what was compared is what gets kept."""
     total = hashlib.sha256()
-    for file in sorted(p for p in Path(folder).rglob("*") if p.is_file()):
+    for file in sorted(p for p in Path(folder).rglob("*") if p.is_file() and p.name not in JUNK):
         total.update(("%s\0" % file.relative_to(folder).as_posix()).encode("utf-8") + file.read_bytes() + b"\0")
     return total.hexdigest()
 
@@ -191,7 +195,7 @@ def begin(args):
 
 def source_files(folder, skip=None):
     return {p.relative_to(folder).as_posix(): p.read_text(encoding="utf-8", errors="replace") for p in sorted(Path(folder).rglob("*"))
-            if p.is_file() and p.relative_to(folder).parts[0] != skip} if Path(folder).is_dir() else {}
+            if p.is_file() and p.name not in JUNK and p.relative_to(folder).parts[0] != skip} if Path(folder).is_dir() else {}
 
 
 def unspoiled(folder, record):
@@ -282,16 +286,16 @@ def finish(args):
                           "review after this round" % "\n  ".join(wrong))
         if digest(folder / "src") == digest(folder / ROUND / "src"):
             raise Problem("nothing was changed; close the round with drop")
-        fits = compared and compared["source"] == digest(folder / "src")
+        fits = compared and compared["source"] in (None, digest(folder / "src"))  # None: the old version passed, so the new one never ran
         if fits and args.unmeasured:
             raise Problem("this version was compared: %s\n%s" % (compared["advice"], "Close the round with plain keep" if compared[
                 "advice"].startswith("KEEP") else "If the developer still wants it, use --against-result"))
         if not args.unmeasured and not fits:
             raise Problem("%s. Run prove.py %s --versions, or use --unmeasured if the developer decides without it" % (
-                "the source changed after the comparison" if compared and compared["source"] else "the two versions were not compared", args.name))
+                "the source changed after the comparison" if compared else "the two versions were not compared", args.name))
         if fits and not args.unmeasured and not args.against_result and not compared["advice"].startswith("KEEP"):
             raise Problem("the comparison does not support this change: %s\nIf the developer has seen that and still wants it, add "
-                          "--against-result. It then counts as their choice, not as a proven fix" % compared["advice"])
+                          "--against-result. It then counts as their choice, not as a proven fix. Otherwise close the round with drop" % compared["advice"])
         checked = subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("build.py")), args.name, "--root", str(args.root), "--dry-run",
                                   "--hosts", record.get("hosts") or "all"], capture_output=True, text=True)
         if checked.returncode:
@@ -304,12 +308,14 @@ def finish(args):
     how = "dropped" if not keep else "kept" if compared["advice"].startswith("KEEP") else (
         "kept unmeasured" if args.unmeasured else "kept against the result")
     if keep:  # which run now describes the version in use
-        record["shown"] = None if args.unmeasured else "versions-new.json"
+        record["shown"] = "versions-new.json" if fits and compared["source"] else None
+    saved = None
     if not keep:
         if (folder / "src").is_dir() and digest(folder / "src") != digest(folder / ROUND / "src"):
             attempts = folder / "dropped"  # never deleted here: it may hold other work
             attempts.mkdir(exist_ok=True)
-            (folder / "src").rename(attempts / str(len(list(attempts.iterdir())) + 1))
+            saved = attempts / str(max([int(p.name) for p in attempts.iterdir() if p.name.isdecimal()], default=0) + 1)
+            (folder / "src").rename(saved)
         if not (folder / "src").is_dir():
             shutil.rmtree(folder / "src.new", ignore_errors=True)
             shutil.copytree(folder / ROUND / "src", folder / "src.new")
@@ -326,7 +332,8 @@ def finish(args):
     records.store(args.root, record)
     shutil.rmtree(folder / ROUND)
     if not keep:
-        print("DROPPED. The old source is back, and nothing was installed. The attempt is in dropped/. The failing test stays, as a known weak spot.")
+        print("DROPPED. %s, and nothing was installed. The failing test stays, as a known weak spot." % (
+            "The old source is back, the attempt is in dropped/%s" % saved.name if saved else "The source was never changed"))
         return 0
     print("KEPT. Now install it with build.py %s --hosts %s" % (args.name, record.get("hosts") or "<the same as before>"))
     for topic in shared(args.root):
@@ -348,6 +355,7 @@ def both(args):
         raise Problem("--into must be outside this project, or the coding agent would also load what is installed here")
     if target.exists() and (not target.is_dir() or any(target.iterdir())):
         raise Problem("%s is not empty" % target)
+    parse_hosts(args.hosts)
     names = ["one", "two"]
     random.shuffle(names)
     for name, side in zip(names, ("old", "new")):
@@ -356,13 +364,15 @@ def both(args):
         if side == "old":
             prove.old_project(args.root, args.name, place)
         else:
-            shutil.copytree(folder, workspace(place, args.name), ignore=shutil.ignore_patterns(
-                ROUND, "dropped", "before.*", "proof.*", "versions-*", "built.json"), symlinks=True)
+            shutil.copytree(folder, workspace(place, args.name), ignore=prove.top_only(
+                folder, ROUND, "dropped", "before.*", "proof.*", "versions-*", "built.json"), symlinks=True)
         shutil.rmtree(workspace(place, args.name) / "evals", ignore_errors=True)
         shutil.copytree(folder / ROUND / "evals", workspace(place, args.name) / "evals", symlinks=True)
         done = subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("build.py")), args.name, "--hosts", args.hosts,
                                "--root", str(place)], capture_output=True, text=True)
         if done.returncode:
+            for made in names:
+                shutil.rmtree(target / made, ignore_errors=True)
             raise Problem("the %s version does not build:\n%s" % (side, (done.stdout + done.stderr).strip()))
         shutil.rmtree(place / HOME)
     print("%s/one and %s/two each hold one version. Give both the same requests in fresh sessions.\n"

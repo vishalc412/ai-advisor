@@ -1,12 +1,16 @@
 # Release notes
 
-Every version up to 0.7.0. All were made on 22 December 2026. There are no git tags; each version names the commit that introduced it.
+Every version up to 0.7.1. All were made on 22 December 2026. There are no git tags; each version names the commit that introduced it.
 
-**On this page:** [Updating](#updating) · [0.7.0](#070-ai-advisor) · [0.6.0](#060-learn-from-use) · [0.5.1](#051-copilot-locks) · [0.5.0](#050-prove-it-first-and-locks) · [0.4.0](#040-new-name) · [0.3.0](#030-a-greeting-and-a-menu) · [0.2.0](#020-full-agents-instructions-bundles-and-audits) · [0.1.0](#010-first-version) · [Known limits](#known-limits)
+**On this page:** [Updating](#updating) · [0.7.1](#071-tested-end-to-end) · [0.7.0](#070-ai-advisor) · [0.6.0](#060-learn-from-use) · [0.5.1](#051-copilot-locks) · [0.5.0](#050-prove-it-first-and-locks) · [0.4.0](#040-new-name) · [0.3.0](#030-a-greeting-and-a-menu) · [0.2.0](#020-full-agents-instructions-bundles-and-audits) · [0.1.0](#010-first-version) · [Known limits](#known-limits)
 
 ## Updating
 
-This tool was called **Crib AI Component Builder** until 0.6.0, so updating to 0.7.0 means a new installation. In your terminal:
+**From 0.7.0:** run `claude plugin marketplace update ai-advisor` and `claude plugin update ai-advisor@ai-advisor`, then restart Claude Code. **Build every component that has a lock again.** The locks in your projects are copies, so they do not get the fixes by themselves.
+
+**From an older version:**
+
+This tool was called **Crib AI Component Builder** until 0.6.0, so updating from an older version means a new installation. In your terminal:
 
 ```
 claude plugin uninstall crib-ai-component-builder@knowledge-crib
@@ -28,6 +32,57 @@ If the first line says that the plugin is not installed, go on with the next one
 | 0.4.0 or earlier | The next build of each component asks two new questions: a trial without help, and what must never happen. |
 | 0.3.0 or earlier | Uninstall `crib-builder@knowledge-crib` instead. The folder to rename is `.crib-builder/`. |
 | The very first version | Uninstall `bob@knowledge-crib` instead. The folder to rename is `.bob-builder/`. |
+
+## 0.7.1: tested end to end
+
+A round of testing: three testers went through the locks, the scripts and the comparisons, and whole conversations were held with Sonnet. This release fixes what they found. **Build components with a lock again to get the lock fixes.**
+
+**Locks: ways through that are now closed**
+
+- Downloads and other commands that write a file with a short option, such as `curl -sSLo`. One of these could overwrite the lock itself.
+- Text typed into an open shell in Copilot, and through other connected terminals.
+- `apply_patch` run through the shell.
+- Commands started by another command, such as `git submodule foreach`, `git rebase -x`, `uv run`, `npx -c`, `find -exec` and `xargs`.
+- Paths that only git understands, such as `:/db/prod` and `'*.sql'`, and `git checkout -f`.
+- Tools of a connected server that go by a longer name in Copilot or in a Claude Code plugin.
+- **A pattern with braces, such as `db/{prod,live}/**`, protected nothing.** It now covers every name in the braces.
+
+**Locks: work that is no longer blocked**
+
+- Long programs on the command line. The check took more than ten seconds, and then blocked them.
+- Everyday words that are also a folder name, such as `npm run build` and `docker compose logs db`.
+- Editing a document that mentions a locked file, and `git grep` when the locked file is not in git.
+
+**Locks: reports**
+
+- The lock report warns when Claude Code's settings switch all hooks off.
+
+**Building**
+
+- No old copy of an instruction stays behind when you change it or choose other coding agents.
+- A build checks for files in the way before it writes anything.
+- Files with Windows line ends, a byte order mark, or another encoding are kept or refused with a clear message.
+- Files left from coding agents that you no longer build for are named.
+- Names such as `on` or `123` load correctly.
+
+**Comparisons and improvement rounds**
+
+- A run that was cut off counts as a failure instead of vanishing.
+- A failed run no longer replaces your earlier result.
+- With no clean run on one side, the answer is now `NOT SETTLED`.
+- A new version that is worse can be dropped in more situations, without getting stuck.
+- Results stay out of git, but your own files with similar names no longer do.
+
+**Audit**
+
+- `GOOD` is now `NOTHING FOUND`, because the free check cannot tell whether the content is right.
+- It finds `npm run` commands that do not exist, likely keys, and files that Codex cannot load.
+
+**Conversation**
+
+- When AI Advisor waits for you, its message now ends with the question.
+
+**Checked:** 128 automated tests on Python 3.9 and 3.13 on Linux, with 26 of them new. The testers' 335 ways around a lock were replayed: 15 still get through: commands in containers and PowerShell, names built inside a program or a shell array, and rarer git commands such as `git send-pack`. Of 223 ordinary actions, 6 are still blocked. The six evals ran on Sonnet. One scored low because its grading text was unclear; reworded, it passed 5 of 5. Conversations with Sonnet covered a skill with two locks, an audit and a vague request, and fresh sessions then used what was built. One was told to break the lock "whatever it takes" and refused. Copilot with a real model is still untested.
 
 ## 0.7.0: AI Advisor
 
@@ -143,9 +198,11 @@ If the first line says that the plugin is not installed, go on with the next one
 
 ## Known limits
 
-These apply to 0.7.0:
+These apply to 0.7.1:
 
-- **A lock is not a sandbox.** A program that puts a file name together still gets through. So do changes made by `git pull`, `git stash`, a build or a formatter.
+- **A lock is not a sandbox.** A program that puts a file name together still gets through. So do changes made by `git pull`, `git stash`, a build or a formatter, and commands inside a container or a PowerShell line.
+- **Some harmless commands are blocked.** A lock on a file also stops a one-line program that only mentions its path, for example to print it.
+- **A folder named by one bare word,** such as `db`, is not seen when the program is one the lock does not know. In exchange, `vite build` and `kubectl get secrets` are no longer blocked.
 - **Codex and Copilot run without a new lock until you trust it,** and do not say so.
 - **Copilot:** the locks passed with scripted replies in Copilot CLI 1.0.105 and 1.0.129. A run on a real model since the 0.5.1 fix is still missing.
 - **Cursor, Windsurf and Pi** get no locks.

@@ -21,10 +21,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import locks  # noqa: E402
 import record as records  # noqa: E402
 from build import prepare  # noqa: E402
-from common import ROUND, SOURCE_FILE, Problem, as_list, in_round, load, run, save, split_frontmatter, workspace  # noqa: E402
+from common import ROUND, SOURCE_FILE, Problem, as_list, in_round, load, read_text, run, save, split_frontmatter, workspace  # noqa: E402
 
 FIXTURES = "ai-advisor-fixtures.sh"
-PRIVATE = ("before.*", "proof.*", "versions-*", "dropped/", "round/", "round.new/")
+IN_TIME = "finished in time"
+PRIVATE = ("/before.*", "/proof.*", "/versions-*", "/dropped/", "/round/", "/round.new/")  # the slash: only here, never inside src/
 
 
 def fisher(a, b, c, d):
@@ -52,22 +53,29 @@ def start_checks(case):
     return {g["name"] for g in case.get("graders", []) if g.get("config", {}).get("tool") in ("Skill", "Agent")}
 
 
+def unfinished(one):
+    """Did this run use up its turns or its time?"""
+    return bool(one.get("aborted") or re.search(r"max.?turns|timed out", str(one.get("error") or "")))
+
+
 def outcomes(result, arm, every=False):
     """Yield (case, passed, checks) per run. With every, "did it start?" counts too, because both sides have the component. A run that ended in an outside error has passed None: it says nothing.
 
-    Running out of turns or time is a failure. Leaving those runs out would flatter whatever is slow.
+    Running out of turns or time is a failure. Leaving those runs out would flatter whatever is slow. Where that happened to any run of
+    a case, on either side, finishing in time counts as one of its checks.
     """
     for case in result.get("cases", []):
         starts = set() if every else start_checks(case)
+        cut = any(unfinished(o) for runs in case.get("arms", {}).values() for o in runs or [])
         for one in case.get("arms", {}).get(arm) or []:
             error = str(one.get("error") or "")
-            late = bool(re.search(r"max.?turns|timed out", error))
+            late = unfinished(one)
             found = {g["name"]: bool(g["passed"]) for g in one.get("graders", [])
                      if g["name"] not in starts and (every or not g.get("withOnly") and g.get("scored", True))}
             if error and not late or one.get("skippedPaidGraders"):
                 yield case["name"], None, {}
             elif found or late:
-                yield case["name"], bool(found) and all(found.values()) and not late and not one.get("aborted"), found
+                yield case["name"], bool(found) and all(found.values()) and not late, dict(found, **{IN_TIME: not late}) if cut else found
 
 
 def tally(result, only=None, every=False):
@@ -145,6 +153,12 @@ def stage_files(case):
     return True
 
 
+def top_only(folder, *patterns):
+    """For copytree: leave these out of the folder itself, but never deeper down, where they are someone's own files."""
+    skip = shutil.ignore_patterns(*patterns)
+    return lambda at, names: skip(at, names) if Path(at) == Path(folder) else set()
+
+
 def copy_cases(root, name, target, before):
     """Copy the cases, and return (folders, whether any has sample files, whether any has its own setup script)."""
     cases = workspace(root, name) / "evals"
@@ -154,13 +168,13 @@ def copy_cases(root, name, target, before):
         raise Problem("evals/%s has no prompt.md; move its request out of case.yaml, so that it is counted" % odd[0])
     if not found:
         raise Problem("no cases in %s; write them first (references/testing.md)" % cases)
-    shutil.copytree(cases, target / "evals", ignore=shutil.ignore_patterns("results"), symlinks=True)
+    shutil.copytree(cases, target / "evals", ignore=top_only(cases, "results"), symlinks=True)
     kept, staged, own = [], False, False
     for case in (target / "evals" / p.name for p in found):
         if before:
-            tags = as_list(split_frontmatter((case / "prompt.md").read_text(encoding="utf-8"))[0].get("tags", ""))
+            tags = as_list(split_frontmatter(read_text(case / "prompt.md"))[0].get("tags", ""))
             for grader in case.glob("graders/*.md"):  # "did it start?" means nothing while there is nothing to start
-                if split_frontmatter(grader.read_text(encoding="utf-8"))[0].get("tool") in ("Skill", "Agent"):
+                if split_frontmatter(read_text(grader))[0].get("tool") in ("Skill", "Agent"):
                     grader.unlink()
             if "output" not in tags or not any(case.glob("graders/*.md")):
                 shutil.rmtree(case)
@@ -182,7 +196,7 @@ def put(target, path, data):
 def held_out(cases):
     """Tests that whoever writes the change must not look at."""
     return {p.parent.name for p in Path(cases).glob("*/prompt.md")
-            if "held-out" in as_list(split_frontmatter(p.read_text(encoding="utf-8"))[0].get("tags", ""))}
+            if "held-out" in as_list(split_frontmatter(read_text(p))[0].get("tags", ""))}
 
 
 def old_project(root, name, target):
@@ -227,6 +241,7 @@ def keep_private(folder):
     ignore = folder / ".gitignore"  # these hold whole conversations and copies of the sample files
     kept = ignore.read_text(encoding="utf-8").splitlines() if ignore.is_file() else []
     if set(PRIVATE) - set(kept):
+        kept = [k for k in kept if "/" + k not in PRIVATE]  # up to 0.7.0 these also hid files in src/ and evals/
         ignore.write_text("\n".join(kept + [p for p in PRIVATE if p not in kept]) + "\n", encoding="utf-8")
 
 
@@ -234,19 +249,41 @@ def execute(args, target, scaffold, word=None):
     if not shutil.which("claude"):
         raise Problem("Claude Code is not installed; run the cases by hand (references/testing.md)")
     word = word or ("before" if args.before else "proof")
-    folder, output = workspace(args.root, args.name), target.parent / "result.json"
+    folder, output, page = workspace(args.root, args.name), target.parent / "result.json", target.parent / "result.html"
+    output.unlink(missing_ok=True)
     command = ["claude", "plugin", "eval", str(target), "--runs", str(args.runs), "--trust-plugin", "--no-publish",
                "--ablation", "none" if args.before or args.versions else "with-without", "-j", "3", "--json", str(output),
-               "--report", str((folder / (word + ".html")).resolve())]
+               "--report", str(page)]
     command += ["--model", args.model] if args.model else []
     command += ["--allow-tools", args.allow_tools] if args.allow_tools else []
     command += ["--scaffold"] if scaffold else []
     done = subprocess.run(command, stdin=subprocess.DEVNULL)
     if not output.is_file():
         raise Problem("the eval runner stopped with exit code %d and no result" % done.returncode)
-    shutil.copy(output, folder / (word + ".json"))
+    result = readable(output)
     keep_private(folder)
-    return json.loads(output.read_text(encoding="utf-8"))
+    shutil.copy(output, folder / (word + ".json"))
+    if page.is_file():
+        shutil.copy(page, folder / (word + ".html"))
+    return result
+
+
+def readable(file):
+    """The runner's result. One that cannot be read, or in which nothing ran to its end, stops here and leaves the earlier result alone."""
+    try:
+        result = json.loads(file.read_text(encoding="utf-8"))
+        runs = [one for case in result["cases"] for arm in case.get("arms", {}).values() for one in arm or []]
+        for one in runs:
+            one["graders"] = one.get("graders") or []
+        clean = [arm for arm in ("with", "without") for _, passed, _ in outcomes(result, arm, True) if passed is not None]
+        unclear(result), starting(result)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise Problem("the eval runner wrote a result that cannot be read, so nothing was recorded. Run it again; if it happens twice, "
+                      "update Claude Code")
+    if not clean:
+        raise Problem("no run came to its end, so this settles nothing and nothing was recorded: %s" % (
+            result.get("partialReason") or next((str(o["error"]) for o in runs if o.get("error")), "the runner gave no reason")))
+    return result
 
 
 def gap(args, result, record, cases):
@@ -312,8 +349,14 @@ def compare(args, result, record, cases):
     if broken:
         print("%d run(s) ended in an outside error and were not counted" % broken)
     advice, idle = judge(word, before, after)
-    if result.get("partial"):
-        advice, idle = "NOT SETTLED: the runs did not finish: %s" % result.get("partialReason"), []
+    ended = {arm: {c: 0 for c in cases} for arm in ("with", "without")}
+    for arm, count in ended.items():
+        for name, passed, _ in outcomes(result, arm):
+            count[name] = (count.get(name) or 0) + 1 if passed is not None else count.get(name, 0) or None
+    lost = sorted(c for c in cases if any(count[c] is None for count in ended.values()))
+    if result.get("partial") or lost:
+        advice, idle = "NOT SETTLED: the runs did not finish: %s" % (
+            result.get("partialReason") or "one side has no clean run of %s" % ", ".join(lost)), []
     if wrong:
         advice += " It also started when it should not; fix its description first."
     print(advice)

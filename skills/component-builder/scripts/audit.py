@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Review the skills, agents and instruction files a project already has. Free, offline, changes nothing."""
 import argparse
+import json
 import os
 import re
 import sys
@@ -8,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
-from common import HOME, OLD_NAMES, Problem, lines_outside_code, run, split_frontmatter  # noqa: E402
+from common import HOME, OLD_NAMES, Problem, home, read_json, lines_outside_code, run, split_frontmatter  # noqa: E402
 
 SKILL_HOMES = (".claude/skills", ".agents/skills", ".github/skills", ".cursor/skills", ".gemini/skills", "skills")
 AGENTS = (".claude/agents/**/*.md", ".github/agents/*.md", ".cursor/agents/*.md", ".gemini/agents/*.md",
@@ -23,6 +24,9 @@ VAGUE = re.compile(r"best practices?|clean code|high[- ]quality|production[- ]re
                    r"as appropriate|handle errors properly", re.I)
 PATH = re.compile(r"`((?:[\w.-]+/)+[\w-]+\.\w{1,5})`")
 IMPORT = re.compile(r"(?:^|\s)@((?:\.{0,2}/)?[\w./-]+\.md)\b")
+NPM = re.compile(r"\b(?:npm|pnpm|yarn|bun) run ([\w:.-]*\w)(?![\w:.*-])")
+ELSEWHERE = re.compile(r"--(?:prefix|workspace|filter|cwd|dir)\b|\s-[wCF]\b|\bcd ")  # another package.json counts
+KEY = re.compile(r"\b(?:api[ _-]?key|secret|password|token)\b[\"'`]?\s*[:=]\s*[\"'`]?(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{12,}", re.I)
 RISK, FIX, IMPROVE = "RISK", "FIX", "IMPROVE"
 
 
@@ -53,6 +57,13 @@ def audit_skill(root, folder):
 def audit_agent(path, text):
     found = risks(text)
     if path.suffix == ".toml":
+        try:
+            import tomllib  # Python 3.11 and later
+            tomllib.loads(text)
+        except ImportError:
+            pass
+        except ValueError as error:
+            found.append((FIX, "is not valid TOML, so Codex cannot load it: %s" % error))
         if not re.search(r"^description\s*=", text, re.M):
             found.append((FIX, "has no description, so nothing says when to use it"))
         if not re.search(r"^sandbox_mode\s*=", text, re.M):
@@ -83,6 +94,13 @@ def audit_instructions(root, path, text):
     if lines > INSTRUCTION_LINES:
         found.append((IMPROVE, "%d lines, loaded again and again; keep what most tasks need (under %d) and move the rest to "
                                "skills or path-scoped rules" % (lines, INSTRUCTION_LINES)))
+    if KEY.search(text) and not found:
+        found.append((RISK, "seems to contain a key or a password; every session loads it, and git keeps it"))
+    known = scripts(root, path)
+    for number, line in enumerate(text.splitlines(), 1):
+        for name in NPM.findall(line) if known is not None and not ELSEWHERE.search(line) else ():
+            if name not in known:
+                found.append((FIX, "line %d runs the script %s, which is not in package.json" % (number, name)))
     for number, line in lines_outside_code(text):
         for target in PATH.findall(line):
             if not (root / target).exists() and not (path.parent / target).exists():
@@ -93,8 +111,23 @@ def audit_instructions(root, path, text):
     return found + vague(text)
 
 
+def scripts(root, path):
+    """The scripts of the nearest package.json, or None when that cannot be told."""
+    for folder in path.parents:
+        if (folder / "package.json").is_file():
+            try:
+                found = json.loads((folder / "package.json").read_text(encoding="utf-8")).get("scripts", {})
+                return set(found) | {"start"}
+            except (AttributeError, TypeError, ValueError):
+                return None
+        if folder == root:
+            return None
+    return None
+
+
 def rules(text):
-    """Lines long enough that seeing them twice means a copy."""
+    """Lines long enough that seeing them twice means a copy. What a build of this tool wrote is a copy on purpose."""
+    text = re.sub(r"(?s)<!-- (ai-advisor:[\w-]+):start -->.*?<!-- \1:end -->", "", text)
     return {line.strip(" -*#").casefold() for _, line in lines_outside_code(text) if len(line.split()) >= 6}
 
 
@@ -135,7 +168,8 @@ def across(root, skills, texts):
             if score >= 0.4:
                 found.append((IMPROVE, "skills %s and %s have similar descriptions (%d%% shared words); an agent may pick "
                                        "the wrong one" % (one, two, score * 100)))
-    items = sorted((p, rules(t)) for p, t in texts.items())
+    ours = {root / p for state in home(root).glob("*/built.json") for p in read_json(state)}
+    items = sorted((p, rules(t)) for p, t in texts.items() if p not in ours)
     for i, (one, a) in enumerate(items):
         for two, b in items[i + 1:]:
             if len(a & b) >= 3:
@@ -146,7 +180,7 @@ def across(root, skills, texts):
 
 def show(title, found):
     levels = {level for level, _ in found}
-    verdict = "RISKY" if RISK in levels else "NEEDS WORK" if FIX in levels else "COULD BE BETTER" if found else "GOOD"
+    verdict = "RISKY" if RISK in levels else "NEEDS WORK" if FIX in levels else "COULD BE BETTER" if found else "NOTHING FOUND"
     print("\n%s: %s" % (title, verdict))
     for level in (RISK, FIX, IMPROVE):
         for text in dict.fromkeys(t for l, t in found if l == level):
@@ -166,7 +200,7 @@ def main():
     if (path / "SKILL.md").is_file():
         skills, agents, instructions = [path], [], []
     elif path.is_file():
-        agent = path.parent.name == "agents"
+        agent = path.parent.name == "agents" or bool(re.search(r"/\.(claude|github|cursor|gemini|codex)/agents/", path.as_posix()))
         skills, agents, instructions = [], [path] if agent else [], [] if agent else [path]
     else:
         whole = True

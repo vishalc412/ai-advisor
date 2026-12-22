@@ -159,7 +159,7 @@ def stores():
 
     def of_gemini(file):
         note = file.parent.parent / ".project_root"
-        return note.read_text(encoding="utf-8").strip() if note.is_file() else ""
+        return note.read_text(encoding="utf-8", errors="replace").strip() if note.is_file() else ""
     return {
         "Claude Code": (claude, Path(env("CLAUDE_CONFIG_DIR") or home / ".claude") / "projects", "**/*.jsonl", lambda f: first(f, "cwd")),
         "Codex": (codex, Path(env("CODEX_HOME") or home / ".codex") / "sessions", "**/rollout-*.jsonl", lambda f: first(f, "payload", "cwd")),

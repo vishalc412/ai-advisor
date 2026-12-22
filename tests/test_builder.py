@@ -12,7 +12,10 @@ from pathlib import Path
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "component-builder"
 SCRIPTS = SKILL / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+import build  # noqa: E402
 import check  # noqa: E402
+import common  # noqa: E402
+import formats  # noqa: E402
 import locks  # noqa: E402
 import prove  # noqa: E402
 import sessions  # noqa: E402
@@ -385,6 +388,151 @@ class Components(Case):
         self.assertIn("| tls-reader | agent |", self.rec("show"))
 
 
+class Upkeep(Case):
+    """Rebuilding, and files that a person or another program left in an odd state. Found in the test round of December 2026."""
+
+    def instructions(self, text="Use tabs", head=""):
+        self.source("%s## Indent\n\n- %s. <!-- D2 -->\n" % (head, text), "INSTRUCTIONS.md")
+
+    def everywhere(self):
+        return "\n".join(self.read(p) for p in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md") if (self.root / p).is_file())
+
+    def test_no_old_rule_stays_behind(self):
+        orders = ("all", "claude"), ("claude", "claude,codex"), ("gemini", "codex"), ("claude", "gemini"), ("copilot", "all"), ("all", "codex")
+        for first, then in orders:
+            with self.subTest(first=first, then=then):
+                self.setUp()
+                self.ready("instructions")
+                self.instructions()
+                self.build(hosts=first)
+                self.instructions("Use spaces")
+                self.build(hosts=then)
+                self.assertNotIn("Use tabs", self.everywhere())
+                self.assertIn("Use spaces", self.everywhere())
+                if (self.root / "CLAUDE.md").is_file() and "claude" in then + first:
+                    text = self.read("CLAUDE.md")
+                    self.assertNotEqual("@AGENTS.md" in text, "Use spaces" in text)
+
+    def test_a_rule_for_some_files_moves_out_of_the_shared_file(self):
+        self.ready("instructions")
+        self.write("CLAUDE.md", "# Team\n\nOurs.\n")
+        self.instructions()
+        self.build(hosts="claude")
+        self.instructions(head='---\napplies-to: "**/*.{ts,tsx}, src/**"\n---\n\n')
+        self.build(hosts="claude")
+        self.assertEqual(self.read("CLAUDE.md"), "# Team\n\nOurs.\n")
+        self.assertIn('paths: ["**/*.{ts,tsx}", "src/**"]', self.read(".claude/rules/moving-to-tls.md"))
+        self.instructions()
+        self.assertIn("removed .claude/rules/moving-to-tls.md", self.build(hosts="claude"))
+
+    def test_files_for_a_dropped_coding_agent_are_named(self):
+        self.ready()
+        self.source(SKILL_SOURCE)
+        self.build(hosts="claude,codex")
+        said = self.build(hosts="claude")
+        self.assertIn("Still there from an earlier build", said)
+        self.assertIn(".agents/skills/moving-to-tls/SKILL.md", said)
+        self.assertTrue((self.root / ".agents/skills/moving-to-tls/SKILL.md").is_file())
+
+    def test_a_removed_part_is_removed(self):
+        self.ready("bundle")
+        for part in ("one", "two"):
+            self.rec("part", part, "--kind", "skill", "--job", "j")
+            self.source(SKILL_SOURCE.replace("moving-to-tls", part), part + "/SKILL.md")
+        self.rec("review", "--summary", "s", "--words", "yes")
+        self.build(hosts="claude")
+        self.rec("part", "three", "--kind", "skill", "--job", "j")
+        self.source(SKILL_SOURCE.replace("moving-to-tls", "three"), "three/SKILL.md")
+        self.assertIn("there is no part nothere", self.rec("part", "nothere", "--kind", "skill", "--job", "j", "--remove", code=2))
+        self.rec("part", "two", "--kind", "skill", "--job", "j", "--remove")
+        self.rec("review", "--summary", "s", "--words", "yes")
+        self.assertIn("removed .claude/skills/two/SKILL.md", self.build(hosts="claude"))
+
+    def test_text_from_windows(self):
+        self.ready()
+        self.source("\ufeff" + SKILL_SOURCE.replace("\n", "\r\n"))
+        prompt = self.root / ".ai-advisor/moving-to-tls/evals/output/prompt.md"
+        prompt.write_text("\ufeff" + prompt.read_text(encoding="utf-8"), encoding="utf-8")
+        self.build(hosts="claude")
+        self.assertTrue(self.read(".claude/skills/moving-to-tls/SKILL.md").startswith("---\nname:"))
+        self.assertEqual(build.merge_block("a\r\nb\r\n", "x", "one\ntwo").count("\r\n"), build.merge_block("a\r\nb\r\n", "x", "one\ntwo").count("\n"))
+        self.assertTrue(build.merge_block("a\r\nb\n", "x", "one").startswith("a\r\nb\n"))
+
+    def test_markers_in_the_wrong_order(self):
+        self.ready("instructions")
+        self.instructions()
+        self.write("AGENTS.md", "A\n<!-- ai-advisor:moving-to-tls:end -->\nMINE\n<!-- ai-advisor:moving-to-tls:start -->\nB\n")
+        self.assertIn("damaged markers", self.build(hosts="codex", code=2))
+
+    def test_names_that_yaml_reads_as_something_else(self):
+        for name in ("on", "null", "123", "2026-01-01"):
+            self.assertEqual(common.plain_name(name), '"%s"' % name)
+            self.assertEqual(common.split_frontmatter("---\nname: %s\n---\n" % common.plain_name(name))[0]["name"], name)
+        self.assertEqual(common.plain_name("on-call"), "on-call")
+
+    def test_a_list_of_allowed_tools(self):
+        self.ready()
+        self.source(SKILL_SOURCE.replace("---\n\n# M", "allowed-tools:\n  - Read\n  - Bash(git log:*)\n---\n\n# M"))
+        self.build(hosts="claude")
+        self.assertIn('allowed-tools: "Read, Bash(git log:*)"', self.read(".claude/skills/moving-to-tls/SKILL.md"))
+
+    def test_a_build_that_stops_half_way_knows_its_files(self):
+        self.ready()
+        self.source(SKILL_SOURCE)
+        self.write(".agents", "a file, not a folder")
+        self.assertIn(".agents has to be a folder", self.build(hosts="claude,codex", code=2))
+        self.assertFalse((self.root / ".claude").exists())
+        (self.root / ".agents").unlink()
+        self.build(hosts="claude,codex")
+
+    def test_broken_files_get_an_explanation(self):
+        self.ready()
+        self.source(SKILL_SOURCE)
+        self.build(hosts="claude")
+        home = ".ai-advisor/moving-to-tls/"
+        for path, text, want in ((home + "built.json", b"{", "not valid JSON"), (home + "evals/output/prompt.md", b"\xff\n", "not UTF-8"),
+                                 (home + "record.json", b"[]", "not what this tool wrote"), (home + "record.json", b'{"name": "x"}', "incomplete")):
+            with self.subTest(path=path, text=text):
+                before = (self.root / path).read_bytes()
+                (self.root / path).write_bytes(text)
+                self.assertIn(want, self.build(hosts="claude", code=2))
+                (self.root / path).write_bytes(before)
+
+    def test_empty_instructions(self):
+        self.ready("instructions")
+        self.source("", "INSTRUCTIONS.md")
+        self.assertIn("INSTRUCTIONS.md: is empty", self.build(code=1))
+
+    def test_a_control_character_in_a_codex_agent(self):
+        body = formats.agent_file("codex", {"name": "x", "description": "d", "access": "read"}, "a\x0cb\n")
+        self.assertIn("a\\u000cb", body)
+
+    def test_audit(self):
+        def audit(code=1):
+            return self.script("audit.py", code=code)
+        self.write("package.json", '{"scripts": {"lint": "x", "test:unit": "x"}}')
+        self.write("CLAUDE.md", "- Run `npm run lintt`\n- `npm run lint`, `npm run test:unit`, `npm run test:*`, `npm run x -w web`\n")
+        said = audit()
+        self.assertIn("runs the script lintt", said)
+        self.assertEqual(said.count("is not in package.json"), 1)
+        self.write("CLAUDE.md", "\ufeff- API key: k3y-test-000000example\n")
+        self.assertIn("seems to contain a key", audit())
+        self.write("CLAUDE.md", "\ufeff- Keep the token: see the vault. Set `API_KEY=your-key-goes-here`\n")
+        self.assertIn("NOTHING FOUND", audit(0))
+        if sys.version_info >= (3, 11):
+            self.write(".codex/agents/c.toml", 'description = "Use when x"\nsandbox_mode="read-only"\ndeveloper_instructions = """never closed\n')
+            self.assertIn("not valid TOML", audit())
+        self.write(".claude/agents/team/t.md", "x\n")
+        self.assertIn("has no description", self.script("audit.py", ".claude/agents/team/t.md", code=1))
+
+    def test_audit_accepts_its_own_copies(self):
+        self.ready("instructions")
+        rule = " <!-- D2 -->\n- ".join(("Always use four spaces for every indent", "Always name each test after the behaviour", "Never commit a file with secrets inside"))
+        self.source('---\napplies-to: "src/**"\n---\n\n- %s <!-- D2 -->\n' % rule, "INSTRUCTIONS.md")
+        self.build()
+        self.assertNotIn("repeat", self.script("audit.py"))
+
+
 class Trial(Case):
     """The paid runner is replaced by a stand-in that answers from a file, so these tests cost nothing."""
 
@@ -605,7 +753,8 @@ class Locks(Case):
     def test_every_host_that_can_hold_a_lock_does(self):
         self.write(".claude/settings.json", '{"model": "x", "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": []}]}}')
         out = self.locked(("change", "db/prod/**"), ("read", ".env"), ("run", "git push"), ("tool", "mcp__github__merge*"), hosts="all")
-        self.assertEqual(out.count("HELD, 1 GAP  Claude Code, GitHub Copilot, Gemini CLI"), 3, out)
+        self.assertEqual(out.count("HELD, 1 GAP  Claude Code, Gemini CLI"), 3, out)
+        self.assertEqual(out.count("HELD, 1 GAP  GitHub Copilot"), 3, out)  # it has one more way in: typing into an open shell
         self.assertEqual(out.count("HELD         Claude Code, GitHub Copilot, Gemini CLI"), 1, out)
         self.assertIn("NOT LOCKED   Cursor", out)
         self.assertIn("Still possible: shell: a program that builds the name itself", out)
@@ -746,6 +895,72 @@ class Locks(Case):
                         "git -c user.name=a commit -m x", "git lfs ls-files"):
             self.assertFalse(self.ask("Bash", {"command": command}), command)
 
+    def test_braces_in_a_pattern(self):
+        self.locked(("change", "db/{prod,live}/**, conf/{a,b}.{yml,json}"))
+        for path in ("db/prod/a.sql", "db/live/a.sql", "conf/a.yml", "conf/b.json"):
+            self.assertTrue(self.ask("Write", {"file_path": path, "content": "x"}), path)
+        self.assertFalse(self.ask("Write", {"file_path": "db/dev/a.sql", "content": "x"}))
+        self.assertIn("without its partner", self.rec("lock", "--rule", "r", "--blocks", "change", "--match", "db/{prod", code=2))
+
+    def test_odd_hook_settings(self):
+        self.write(".claude/settings.json", '{"hooks": {"PreToolUse": ["x"]}}')
+        self.ready("hook")
+        self.lock("change", "db/prod/**")
+        self.rec("review", "--summary", "s", "--words", "yes")
+        self.assertIn("in the shape its coding agent expects", self.build(hosts="claude", code=2))
+        self.assertFalse((self.root / ".agents").exists())
+
+    def everything(self):
+        self.locked(("change", "db/prod/**"), ("read", ".env"), ("run", "git push"), ("tool", "mcp__github__merge*"), hosts="claude,copilot,gemini,codex")
+        for file in ("db/prod/s.sql", ".env", "docs/guide.md"):
+            self.write(file, "x")
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+
+    def test_what_the_testers_got_through_is_stopped(self):
+        self.everything()
+        patch = "*** Begin Patch\n*** Update File: db/prod/s.sql\n@@\n-a\n+b\n*** End Patch"
+        for line in ("curl -so db/prod/s.sql https://x", "curl -sSLodb/prod/s.sql https://x", "cd db/prod && curl -sLO https://x/a.sql",
+                     "curl --output-dir db/prod -O https://x/a.sql", "curl -sSLo .agents/guards/moving-to-tls.py https://x", "wget -P db/prod https://x/a",
+                     "sort -uo db/prod/s.sql a", "psql -Ato db/prod/s.sql", "sed -n 'w db/prod/s.sql' a", "find . -fprint db/prod/s.sql",
+                     "find db/prod -exec cat {} \\; -delete", "cd db/prod && unzip ../../a.zip", "apply_patch <<'E'\n%s\nE" % patch,
+                     "git restore -s HEAD~1 :/db/prod", "git checkout HEAD~1 -- ':(top)db/prod/s.sql'", "git checkout HEAD~1 -- '*.sql'",
+                     "git checkout -f other", "git switch --discard-changes other", "cat <<E | xargs rm -f\ndb/prod/s.sql\nE", "xargs rm <<< db/prod/s.sql",
+                     "echo ${x:-$(rm db/prod/s.sql)}", "trap 'rm db/prod/s.sql' EXIT", "xargs -a .env echo", 'echo "${x:-$(cat .env)}"',
+                     "git submodule foreach 'git push'", "git submodule foreach git push", "git rebase -x 'git push' HEAD~1", "git bisect run git push",
+                     "uv run git push", "npx -c 'git push'", "npm exec -- git push", "flock l git push", "su -c 'git push'", "script -qc 'git push' x",
+                     "parallel git push ::: a", "xargs git <<< push", "ssh h git push", "find . -maxdepth 0 -exec git push \\;"):
+            self.assertTrue(self.ask("Bash", {"command": line}), line)
+        for host, tool, given in (("copilot", "write_bash", {"input": "git push{enter}"}), ("claude", "send_input", {"input": "rm db/prod/s.sql"}),
+                                  ("claude", "mcp__tmux__send_keys", {"keys": "git push"}), ("claude", "mcp__x__run_command", {"input": "git push"}),
+                                  ("gemini", "run_shell_command", {"command": "rm s.sql", "directory": "db/prod"}),
+                                  ("copilot", "github-mcp-server-merge_pull_request", {}), ("claude", "mcp__plugin_github_github__merge_pull_request", {}),
+                                  ("codex", "Bash", {"command": "apply_patch <<'E'\n%s\nE" % patch})):
+            self.assertTrue(self.ask(tool, given, host), (host, tool))
+
+    def test_what_the_testers_found_blocked_goes_on(self):
+        self.locked(("change", "db/**"), ("change", "build/**"), ("read", "secrets/**"), ("read", ".env"), ("run", "git push"))
+        for file in ("db/s.sql", "build/x", "secrets/k.pem", ".env", "docs/guide.md"):
+            self.write(file, "x")
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        edit = "python3 - <<'E'\np='docs/guide.md'\ns=open(p).read().replace('old','Never edit db/s.sql by hand')\nopen(p,'w').write(s)\nE"
+        for line in ("npm run build", "vite build", "npx prisma db push", "flask db upgrade", "docker compose logs db", "kubectl get secrets", "ping -c1 db",
+                     "git checkout -b db", "git branch build", "git grep -n x", "make build", "curl -s https://x/a.sql", "curl -so out.json https://x", edit,
+                     "node -e \"/a/.exec('git push')\""):
+            self.assertFalse(self.ask("Bash", {"command": line}), line)
+        for line in ("rm -rf build", "mv db old", "prettier --write db/s.sql", "sometool db/s.sql", "npx prettier --write 'db/**'"):
+            self.assertTrue(self.ask("Bash", {"command": line}), line)
+
+    def test_a_long_program_is_checked_in_time(self):
+        self.everything()
+        line = "python3 - <<'E'\n%s\nE" % "\n".join("row%d = 'it is a value'  # don't remove src/file%d.py" % (n, n) for n in range(500))
+        self.assertFalse(self.ask("Bash", {"command": line}), "a harmless long program")
+        self.assertTrue(self.ask("Bash", {"command": line.replace("\nE", "\nopen('db/prod/s.sql', 'w')\nE")}))
+
+    def test_hooks_switched_off_are_reported(self):
+        self.locked(("run", "git push"))
+        self.write(".claude/settings.local.json", '{"disableAllHooks": true}')
+        self.assertIn("NOT ACTIVE  Claude Code: .claude/settings.local.json", self.script("locks.py", "moving-to-tls", "--hosts", "claude", code=1))
+
     def test_a_project_from_before_the_rename(self):
         self.locked(("change", "db/prod/**"), hosts="claude,copilot")
         (self.root / ".ai-advisor").rename(self.root / ".crib-ai-component-builder")
@@ -853,7 +1068,7 @@ class Audit(Case):
     def test_single_file_and_empty_project(self):
         self.assertIn("Found 0 skill(s)", self.audit())
         self.write("AGENTS.md", "- Run `make check` first\n")
-        self.assertIn("GOOD", self.audit("AGENTS.md"))
+        self.assertIn("NOTHING FOUND", self.audit("AGENTS.md"))
         self.audit("nope", code=2)
 
     def test_a_skill_file_is_audited_as_a_skill(self):
@@ -865,7 +1080,7 @@ class Audit(Case):
 
     def test_yaml_lists_are_read(self):
         self.write(".claude/agents/a.md", "---\nname: a\ndescription: Use when x\ntools:\n- Read\n---\nReport it.\n")
-        self.assertIn("GOOD", self.audit())
+        self.assertIn("NOTHING FOUND", self.audit())
 
 
 class Check(unittest.TestCase):
@@ -1151,13 +1366,44 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
         self.change()
         self.runner({}, {})
         self.compare("--yes")
-        self.assertIn("were not compared", self.retro("keep", "--words", "y", code=2))
+        said = self.retro("keep", "--words", "y", code=2)
+        self.assertIn("DROP IT: the old version already passes", said)
+        self.assertIn("close the round with drop", said)
         self.runner({"two-at-once": [False] * 4}, {"output": [False] * 4})
         self.assertIn("comparison 2 of this round", self.compare("--yes"))
         self.assertIn("does not support this change", self.retro("keep", "--words", "y", code=2))
         self.retro("keep", "--words", "I want it", "--against-result")
         self.assertIn("kept against the result on", self.read(self.HOME + "DECISIONS.md"))
         self.assertIn("Before that, in the same round: DROP IT", self.read(self.HOME + "DECISIONS.md"))
+
+    def test_files_named_like_results_are_kept(self):
+        self.open()
+        self.change("3. See references/before.md. <!-- E3 -->")
+        self.source("A table.\n", "references/before.md")
+        self.write(self.HOME + "evals/output/fixtures/round/results/a.txt", "x")
+        other = Path(self.enterContext(tempfile.TemporaryDirectory())) if hasattr(self, "enterContext") else Path(tempfile.mkdtemp())
+        self.assertIn("coding agents must be", self.retro("both", "--hosts", "gemni", "--into", str(other / "side"), code=2))
+        self.retro("both", "--hosts", "claude", "--into", str(other / "side"))
+        self.assertEqual(len(list((other / "side").rglob("before.md"))), 1)
+        if shutil.which("git"):
+            subprocess.run(["git", "init", "-q", "."], cwd=self.root, check=True)
+            self.write(self.HOME + "before.json", "{}")
+            hidden = subprocess.run(["git", "check-ignore", self.HOME + "src/references/before.md", self.HOME + "evals/output/fixtures/round/results/a.txt",
+                                     self.HOME + "before.json", self.HOME + "round/record.json"], cwd=self.root, capture_output=True, text=True).stdout
+            self.assertEqual(hidden.split(), [self.HOME + "before.json", self.HOME + "round/record.json"])
+
+    def test_dropping_again_after_an_old_attempt_was_moved(self):
+        self.open()
+        for number in (1, 2, 3):
+            self.change("3. Try %d. <!-- E3 -->" % number)
+            self.write(self.HOME + "round/src/.DS_Store", "x")
+            self.assertIn("dropped/%d" % (number if number < 3 else 3), self.retro("drop", "--words", "no"))
+            if number == 2:
+                shutil.rmtree(self.root / self.HOME / "dropped/1")
+            self.lesson()
+            self.rec("review", "--summary", "s", "--words", "yes")
+            self.retro("start")
+        self.assertIn("never changed", self.retro("drop", "--words", "no"))
 
     def test_running_out_of_turns_is_a_failure_that_counts(self):
         self.open()
@@ -1273,7 +1519,7 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
     def test_a_lesson_seen_twice_becomes_a_standard(self):
         for name in ("one", "two"):
             self.write(".ai-advisor/%s/record.json" % name, json.dumps({
-                "name": name, "kind": "skill", "evidence": [], "lessons": [
+                "name": name, "goal": "g", "kind": "skill", "evidence": [], "decisions": [], "questions": [], "lessons": [
                     {"id": "R1", "topic": "Severity order", "fix": "rule", "change": "c", "outcome": "kept on 2026-01-01"}]}))
         give = lambda topic, **kw: self.script("retro.py", "standard", "--topic", topic, "--rule", "Worst first", "--words", "yes", **kw)
         self.assertIn("does not have a proven fix in two components", give("something else", code=2))
@@ -1311,6 +1557,65 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
             self.assertNotIn(hidden, out)
 
 
+class Verdicts(Case):
+    """What the comparison says must follow from its runs."""
+
+    def run_with(self, make, *more, code=0):
+        """make(case, arm) returns the runs of one side of one case, or the whole text of the result."""
+        self.write("bin/claude", """#!%s
+import json, pathlib, sys
+a = sys.argv[1:]
+spec = json.loads(pathlib.Path(%r).read_text())
+pathlib.Path(a[a.index("--json") + 1]).write_text(spec if isinstance(spec, str) else json.dumps({"cases": [
+    {"name": c, "graders": [{"name": "01-x", "config": {}}], "arms": arms} for c, arms in spec.items()], "partial": False}))
+""" % (sys.executable, str(self.root / "spec.json")))
+        (self.root / "bin/claude").chmod(0o755)
+        tags = ("output", "should-trigger", "should-not-trigger")
+        self.write("spec.json", json.dumps(make if isinstance(make, str) else {c: {arm: make(c, arm) for arm in ("with", "without")} for c in tags}))
+        path = os.environ["PATH"]
+        os.environ["PATH"] = "%s%s%s" % (self.root / "bin", os.pathsep, path)
+        try:
+            return self.script("prove.py", "moving-to-tls", "--yes", *more, code=code)
+        finally:
+            os.environ["PATH"] = path
+
+    def setUp(self):
+        super().setUp()
+        self.ready()
+        self.source(SKILL_SOURCE)
+        self.build()
+
+    GOOD = {"graders": [{"name": "01-x", "passed": True}]}
+    BAD = {"graders": [{"name": "01-x", "passed": False}]}
+
+    def test_runs_that_were_cut_off_are_failures(self):
+        for late in (dict(self.GOOD, error="error_max_turns"), {"error": "timed out", "graders": []}, {"error": "timed out", "graders": None}):
+            with self.subTest(late=late):
+                said = self.run_with(lambda c, arm: [self.GOOD if arm == "with" else late] * 3)
+                self.assertIn("\nKEEP", said)
+                self.assertIn("output / finished in time", said)
+
+    def test_a_trial_that_was_cut_off_is_not_a_success(self):
+        said = self.run_with(lambda c, arm: [dict(self.GOOD, error="error_max_turns")] * 3 if arm == "with" else [], "--before")
+        self.assertIn("got wrong:    output / finished in time (failed 3 of 3)", said)
+        self.assertNotIn("NOTHING TO FIX", said)
+
+    def test_a_case_that_never_ran_on_one_side(self):
+        lost = {"error": "API error", "graders": []}
+        said = self.run_with(lambda c, arm: [self.GOOD if arm == "with" else self.BAD if c == "output" else lost] * 3)
+        self.assertIn("NOT SETTLED: the runs did not finish: one side has no clean run of should-not-trigger, should-trigger", said)
+
+    def test_a_useless_result_leaves_the_last_one_alone(self):
+        self.run_with(lambda c, arm: [self.GOOD if arm == "with" else self.BAD] * 3)
+        before = self.read(".ai-advisor/moving-to-tls/proof.json"), self.read(".ai-advisor/moving-to-tls/record.json")
+        for text in ("", '{"cases": [{"na', "[]", '{"cases": 3}', '{"cases": [{"name": "a", "arms": {"with": [3]}}]}'):
+            self.assertIn("cannot be read", self.run_with(text, code=2))
+        self.assertIn("API error", self.run_with(lambda c, arm: [{"error": "API error"}] * 3, code=2))
+        self.assertEqual(before, (self.read(".ai-advisor/moving-to-tls/proof.json"), self.read(".ai-advisor/moving-to-tls/record.json")))
+        self.write(".ai-advisor/moving-to-tls/proof.json", "[]")
+        self.assertIn("cannot be read", self.script("retro.py", "look", "moving-to-tls"))
+
+
 class Proof(unittest.TestCase):
     def test_small_samples_stay_inconclusive(self):
         self.assertEqual(prove.verdict(3, 3, 0, 3)[0], "INCONCLUSIVE")
@@ -1328,7 +1633,7 @@ class Proof(unittest.TestCase):
         result = {"cases": [{"name": "c", "graders": [{"name": "x"}, {"name": "start", "config": {"tool": "Skill", "max": 0}}], "arms": {
             "with": [one(True), one(True, error="hit max_turns"), one(True, error="API error 429")], "without": [one(False)]}}]}
         self.assertEqual(prove.tally(result), ({"with": [1, 2], "without": [0, 1]}, 1))
-        self.assertEqual(prove.checks(result, "with"), {"c / x": [2, 2]})
+        self.assertEqual(prove.checks(result, "with"), {"c / x": [2, 2], "c / finished in time": [1, 2]})
         self.assertIn("stayed out in 1 of 1", prove.starting(result)[0][0])
 
     def test_a_perfect_result_can_always_settle_it(self):

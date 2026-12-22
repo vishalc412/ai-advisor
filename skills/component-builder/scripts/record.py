@@ -275,8 +275,18 @@ def new_lesson(root, record, args):
             "fix": args.fix, "change": args.change, "cases": cases, "evidence": seen, "outcome": None}
 
 
+def spelled_out(pattern):
+    """The guard knows no {braces}: db/{prod,live}/** becomes two patterns."""
+    found = re.search(r"\{([^{}]*)\}", pattern)
+    if not found:
+        if set("{}") & set(pattern):
+            raise Problem("%r has a brace without its partner" % pattern)
+        return [pattern]
+    return [one for choice in found[1].split(",") for one in spelled_out(pattern[:found.start()] + choice.strip() + pattern[found.end():])]
+
+
 def new_lock(record, args):
-    match = as_list(args.match)
+    match = [one for item in as_list(args.match) for one in spelled_out(item)]
     if args.blocks == "nothing":
         if match or not args.outside.strip():
             raise Problem("--blocks nothing takes no --match, and needs --outside: what does this rest on instead?")
@@ -421,6 +431,8 @@ def main():
             raise Problem("only a bundle has parts; first decide what to build with --builds bundle")
         item = {"id": valid_name(args.part)}
         parts = [p for p in record.get("parts", []) if p["name"] != args.part]
+        if args.remove and len(parts) == len(record.get("parts", [])):
+            raise Problem("there is no part %s; the parts are: %s" % (args.part, ", ".join(p["name"] for p in parts) or "none yet"))
         record["parts"] = parts if args.remove else parts + [{"name": args.part, "kind": args.kind, "job": args.job}]
     elif args.action == "ask":
         item = {"id": next_id("Q", record["questions"]), "text": args.text, "answer": None}

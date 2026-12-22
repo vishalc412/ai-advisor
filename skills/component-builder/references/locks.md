@@ -17,7 +17,7 @@ Use two where the damage is serious. A lock never replaces number 2 for producti
 
 | `--blocks` | `--match` |
 |---|---|
-| `change` | files that must stay as they are: `db/prod/**`, `*.lock` |
+| `change` | files that must stay as they are: `db/{prod,live}/**`, `*.lock` |
 | `read` | files whose content must stay unseen: `.env`, `secrets/**` |
 | `run` | the start of a command: `git push`, `terraform apply` |
 | `tool` | a tool name: `mcp__github__merge*` |
@@ -47,7 +47,8 @@ Tell the developer the ones that matter for their rule:
 - Changes made by something else the agent starts: `git pull`, `git merge`, `git stash`, `make`, `npm run`, a formatter, a container, or a saved program that is not a shell script.
 - Other commands with the same effect. Lock each one by name.
 - For a file that must stay unseen: `git diff`, `git log -p`, `printenv`, or a server that reads it by itself.
-- Hooks being switched off for the whole coding agent.
+- Hooks being switched off for the whole coding agent. For Claude Code, the build reports it as `NOT ACTIVE`.
+- A folder given as one bare word, such as `db`, to a program the lock does not know.
 
 ## The attack
 
