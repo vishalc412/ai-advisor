@@ -102,6 +102,8 @@ It is free, runs offline, and changes nothing. It also takes one skill folder or
 
 `python3 -m unittest discover -s tests`
 
+`python3 tests/live_check.py codex claude` tries the locks in the real programs on your computer, in a throwaway folder. It uses your own login and makes one short paid run for each.
+
 ## Credits
 
 The interview method is adapted from [grilling](https://github.com/mattpocock/skills) by Matt Pocock, MIT licence. The research behind the design is in [docs/market-research.md](docs/market-research.md).
