@@ -559,7 +559,25 @@ class Locks(Case):
                               env=dict(os.environ, CLAUDE_PROJECT_DIR=str(self.root), GEMINI_PROJECT_DIR=str(self.root)))
         self.assertIn(done.returncode, (0, 2), done.stderr)
         self.assertNotIn("could not check", done.stderr)
-        return done.returncode == 2
+        self.answer = done.stdout + done.stderr
+        return locks.blocked(done)
+
+    def test_copilot_gets_the_reason_in_its_own_words(self):
+        out = self.locked(("change", "db/prod/**"), ("read", ".env"), hosts="copilot")
+        self.assertIn("--trust-folder", out)
+        self.write("db/prod/s.sql", "x")
+        self.write(".env", "S=1")
+        self.assertTrue(self.ask("Bash", {"command": "rm db/prod/s.sql"}, "copilot"))
+        said = json.loads(self.answer)
+        self.assertIn("Blocked by a lock", said["permissionDecisionReason"])
+        self.assertEqual(said["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertTrue(self.ask("Edit", "*** Begin Patch\n*** Update File: db/prod/s.sql\n@@\n-x\n+y\n*** End Patch", "copilot"))
+        self.assertFalse(self.ask("Edit", "*** Begin Patch\n*** Add File: ok.txt\n+y\n*** End Patch", "copilot"))
+        self.assertEqual(self.answer, "")
+        for paths, stops in ((".env", True), (["db", ".env"], True), ("db", False), (["db"], False)):
+            self.assertEqual(self.ask("Grep", {"pattern": "S", "paths": paths, "output_mode": "content"}, "copilot"), stops, paths)
+        self.assertTrue(self.ask("Bash", {"command": "echo 'unclosed"}, "copilot"))
+        self.assertIn("Write it more simply", self.answer)
 
     def test_limits_must_be_settled(self):
         self.rec("start", "--goal", "g")

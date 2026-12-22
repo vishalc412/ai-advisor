@@ -772,7 +772,11 @@ def of_type(name):
 
 def search_breaks(call, rule):
     """A search over a wider folder is fine unless it would show lines from the locked file."""
-    where = str(next((call.input[k] for k in ("path", "dir_path", "file_path") if call.input.get(k)), "."))
+    places = next((call.strings(call.input[k]) for k in ("path", "paths", "dir_path", "file_path") if call.input.get(k)), ["."])
+    return any(search_shows(call, rule, where) for where in places)
+
+
+def search_shows(call, rule, where):
     if call.inside(where, rule["match"]):
         return True
     shows = call.input.get("output_mode", "files" if call.host == "claude" and call.tool == "Grep" else "content") == "content"
@@ -836,10 +840,19 @@ def main():
             continue
         if breaks(call, rule):
             hint = {"change": "Reading it is fine, with a plain command such as cat. ", "read": "Its name is fine to use, its content is not. "}
-            print("Blocked by a lock this project agreed on (%s): %s %sDo not look for another way to do it. "
-                  "Tell the developer what you wanted to do." % (NAME, rule["say"], hint.get(rule["kind"], "")), file=sys.stderr)
-            return 2
+            return stop("Blocked by a lock this project agreed on (%s): %s %sDo not look for another way to do it. "
+                        "Tell the developer what you wanted to do." % (NAME, rule["say"], hint.get(rule["kind"], "")))
     return 0
+
+
+def stop(why):
+    """Block the call. Copilot shows the agent a reason only when it comes as this answer; the others read stderr and exit code 2."""
+    if sys.argv[1:2] == ["copilot"]:
+        no = {"permissionDecision": "deny", "permissionDecisionReason": why}
+        print(json.dumps(dict(no, hookSpecificOutput=dict(no, hookEventName="PreToolUse"))), flush=True)
+        return 0
+    print(why, file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":
@@ -849,8 +862,6 @@ if __name__ == "__main__":
     except SystemExit:
         raise
     except Unclear as error:
-        print("Blocked: the lock %s cannot read this command: %s. Write it more simply." % (NAME, error), file=sys.stderr)
-        sys.exit(2)
+        sys.exit(stop("Blocked: the lock %s cannot read this command: %s. Write it more simply." % (NAME, error)))
     except BaseException as error:  # when in doubt, block
-        print("Blocked: the lock %s could not check this call (%s)." % (NAME, type(error).__name__), file=sys.stderr)
-        sys.exit(2)
+        sys.exit(stop("Blocked: the lock %s could not check this call (%s)." % (NAME, type(error).__name__)))
