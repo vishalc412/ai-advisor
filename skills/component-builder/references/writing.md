@@ -38,7 +38,7 @@ If you cannot name a source, the rule is either general advice to delete or a gu
 
 ## Description
 
-This is all the agent sees when deciding whether to use the skill or agent, and some coding agents cut it off after about 100 characters when many are installed. So **put the trigger first**: "Use when a team moves a service from HTTP to TLS. Lists callers, then…". Use the developer's own words for the situations, give each one once, and name a near miss only if confusion is likely.
+This is all the agent sees when deciding whether to use the skill or agent, and some coding agents cut it off after about 100 characters when many are installed. So **put the trigger first**: "Use when a team moves a service from HTTP to TLS. Lists callers, then…". Use the developer's own words for the situations, give each one once, and name a near miss only if confusion is likely. Codex may show only the name, so the name must say the job by itself: `release-notes`, not `helper`.
 
 ## Body
 
