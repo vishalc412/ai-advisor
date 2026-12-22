@@ -73,7 +73,7 @@ Shared instructions are written once in `AGENTS.md`, and `CLAUDE.md` and `GEMINI
 Ask "what went wrong with the release-notes skill?", or let it look by itself after a comparison.
 
 - **It never changes anything on its own.** You agree to the plan and to the size of the run, and you decide on the result. "Leave it alone" and "make it shorter" are normal outcomes.
-- **It cannot mark its own homework.** The tests are frozen before the change. If a test marked `held-out` still fails, the result says that the fix may not work beyond the case it was written for.
+- **It cannot move the goalposts.** You agree to the failing test first, and the tests are frozen before the change. If a test marked `held-out` still fails, the result says that the fix may not work beyond the case it was written for.
 - **It never loosens a lock or widens an agent's access.** That stays an ordinary change with its own review.
 - **Past sessions are read only after your yes**, on your machine, for this project only. It understands the logs of Claude Code, Codex, Copilot CLI and Gemini CLI, and hides the secrets it recognises, which is not all of them. What it finds becomes part of your coding agent's conversation.
 - **Lessons can spread.** Trouble with a proven fix in two components can become one line in `.crib-ai-component-builder/STANDARDS.md`, which later interviews start from.
