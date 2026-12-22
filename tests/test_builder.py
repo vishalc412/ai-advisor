@@ -723,13 +723,17 @@ class Locks(Case):
         self.locked(("run", "git push"))
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
         subprocess.run(["git", "-C", str(self.root), "config", "alias.sync", "!git fetch && git push"], check=True)
-        for command in ("git -c alias.p=push p origin main", "git config alias.p push && git p", "git sync", "git -c alias.x='!git push' x"):
+        for command in ("git -c alias.p=push p origin main", "git config alias.p push && git p", "git sync", "git -c alias.x='!git push' x", "git -c ALIAS.zz=push zz",
+                        "X=push git --config-env=alias.zz=X zz origin", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zz GIT_CONFIG_VALUE_0=push git zz",
+                        "export GIT_CONFIG_GLOBAL=/tmp/x; git yy", "env GIT_CONFIG_GLOBAL=/tmp/x git yy", "git -c include.path=../x yy",
+                        "printf '[alias]\\n zz = push\\n' >> .git/config && git zz"):
             self.assertTrue(self.ask("Bash", {"command": command}), command)
-        for command in ("git -c alias.s=status s", "git config alias.p push", "git unknown", "git status"):
+        for command in ("git -c alias.s=status s", "git config alias.p push", "git unknown", "git status", "GIT_CONFIG_GLOBAL=/tmp/x git status",
+                        "git -c user.name=a commit -m x", "git lfs ls-files"):
             self.assertFalse(self.ask("Bash", {"command": command}), command)
 
     def test_a_lock_on_a_name_with_spaces(self):
-        out = self.locked(("change", "My Docs/**"))
+        out = self.locked(("change", "My Docs/**"), ("change", "docs/it's.txt"), ("change", "d/-x.txt"))
         self.assertNotIn("BROKEN", out)
         self.assertIn("not a path inside this project", self.lock("read", "~/.ssh/**", code=2))
         self.assertIn("not a path inside this project", self.lock("read", "/etc/passwd", code=2))
@@ -917,7 +921,7 @@ for case in sorted((target / "evals").iterdir()):
     names = [g.stem for g in sorted((case / "graders").glob("*.md"))]
     got = score[side].get(case.name, [True] * runs)
     cases.append({"name": case.name, "graders": [{"name": n, "config": {}} for n in names],
-                  "arms": {"with": [{"graders": [{"name": n, "passed": ok, "evidence": "saw it"} for n in names]} for ok in got]}})
+                  "arms": {"with": [ok if isinstance(ok, dict) else {"graders": [{"name": n, "passed": ok, "evidence": "saw it"} for n in names]} for ok in got]}})
 pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "partial": False}))
 """ % (sys.executable, {"old": old, "new": new}, str(self.root)), encoding="utf-8")
         fake.chmod(0o755)
@@ -1068,10 +1072,10 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
         self.assertIn("R1 saved", self.lesson(fix="none", cases=""))
         self.assertIn("no lesson is waiting", self.retro("start", code=2))
 
-    def judge(self, new, old, held=("h",), target=("t",), shorter=False, vague=(), runs=None):
+    def judge(self, new, old, held=("h",), target=("t",), shorter=False, vague=(), runs=None, was=None):
         """Checks are named "case / check"; with one check per case, the runs of a case are those of its check."""
         cases = lambda side: {k.split(" / ")[0]: v for k, v in side.items()}
-        return prove.judge_versions(new, old, runs or cases(new), cases(old), set(target), set(held), shorter, vague)[0]
+        return prove.judge_versions(new, old, runs or cases(new), was or cases(old), set(target), set(held), shorter, vague)[0]
 
     def test_what_the_comparison_may_say(self):
         fixed, broken = {"t / x": [4, 4], "o / x": [4, 4], "h / x": [4, 4]}, {"t / x": [0, 4], "o / x": [4, 4], "h / x": [4, 4]}
@@ -1091,6 +1095,10 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
             ("not with u", {"t / x": [5, 5], "u / x": [0, 5]}, {"t / x": [0, 5], "u / x": [0, 5]}, {"target": ("t", "u")}),
             ("fewer than three clean runs", dict(fixed, **{"o / x": [1, 1]}), broken, {}),
             ("DROP IT: the new version does worse", fixed, broken, {"runs": {"t": [4, 4], "h": [4, 4], "o": [0, 4]}}),
+            ("something else got worse", dict(fixed, **{"o / x": [4, 5], "o / y": [4, 5]}), dict(broken, **{"o / x": [5, 5], "o / y": [5, 5]}),
+             {"runs": {"t": [4, 4], "h": [4, 4], "o": [2, 5]}, "was": {"t": [0, 4], "h": [4, 4], "o": [5, 5]}}),
+            ("fewer than three clean runs", {"t / x": [2, 2], "u / x": [2, 2], "h / x": [3, 3]}, {"t / x": [0, 2], "u / x": [0, 2], "h / x": [3, 3]},
+             {"target": ("t", "u")}),
             ("could not agree on", dict(fixed, **{"o / x": [1, 4]}), broken, {"vague": {"o / x"}}),
             ("SHORTER", fixed, fixed, {"target": (), "shorter": True}),
             ("NOT SETTLED", fixed, fixed, {"target": ()}),
@@ -1111,6 +1119,38 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
         self.retro("keep", "--words", "I want it", "--against-result")
         self.assertIn("kept against the result on", self.read(self.HOME + "DECISIONS.md"))
         self.assertIn("Before that, in the same round: DROP IT", self.read(self.HOME + "DECISIONS.md"))
+
+    def test_running_out_of_turns_is_a_failure_that_counts(self):
+        self.open()
+        self.change()
+        late = {"error": "error_max_turns", "graders": []}
+        self.runner({"two-at-once": [True, True, True, late]}, {})
+        self.assertNotIn("Stopped after", self.compare("--yes"))
+
+    def test_a_measured_result_cannot_be_called_unmeasured(self):
+        self.open()
+        self.change()
+        self.runner({"two-at-once": [False] * 4}, {"output": [False] * 4})
+        self.compare("--yes")
+        self.assertNotIn("output / 01-x failed", self.retro("look"))
+        self.assertIn("this version was compared", self.retro("keep", "--words", "y", "--unmeasured", code=2))
+        self.change("4. Never two. <!-- E3 -->")
+        self.retro("keep", "--words", "y", "--unmeasured")
+        page = self.read(self.HOME + "DECISIONS.md")
+        self.assertIn("Not measured after the last change", page)
+        self.assertIn("in the same round: DROP IT", page)
+        self.assertIn('Approved: "yes, try it"', page)
+        self.assertIn('Approved: "yes"', page)
+
+    def test_a_round_from_an_earlier_version_can_be_closed(self):
+        self.open()
+        before = self.read(self.HOME + "src/SKILL.md")
+        record = json.loads(self.read(self.HOME + "record.json"))
+        del record["frozen"]
+        self.write(self.HOME + "record.json", json.dumps(record))
+        self.change()
+        self.assertIn("The old source is back", self.retro("drop", "--words", "no"))
+        self.assertEqual(self.read(self.HOME + "src/SKILL.md"), before)
 
     def test_closing_can_be_repeated_after_a_stop(self):
         self.open()
@@ -1162,10 +1202,13 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
                 ("postgres://admin:pa/ssw0rd@db", "ssw0rd"), ("DB_PASS=abcd1234", "abcd"), ("the api key is 8f3a9c2b1d", "8f3a"), ("SECRET_KEY_BASE=abcd1234", "abcd"),
                 ("Cookie: sessionid=abc123; csrf=def456", "def456"), ("key=AIzaSyA1234567890abcdefghijklmnopqrstu", "AIza"), ("ghu_abc123def456", "abc123"),
                 ("ASIAABCDEFGHIJKLMNOP", "ASIA"), ('{\\"password\\": \\"abc123xyz\\"}', "abc123"), ("sshpass -p abc123 ssh x", "abc123"),
-                ("mysql -u root -pabc123 db", "abc123"), ("https://hooks.slack.com/services/T0/B0/xyz123", "xyz123"), ("write to ann@example.com", "ann@")):
+                ("mysql -u root -pabc123 db", "abc123"), ("https://hooks.slack.com/services/T0/B0/xyz123", "xyz123"), ("write to ann@example.com", "ann@"), ("PGPASSWORD=hunter2", "hunter2"),
+                ("password hunter22", "hunter22"), ("DB_PASS=x1", "x1"), ("pass=abc", "abc"), ("curl -u admin:s3cretpw https://x", "s3cretpw")):
             self.assertNotIn(secret, sessions.clean(text), text)
         for text in ("never print the token anywhere", "the password should be read from the vault", "use react@18.2.0 and requests@2.31.0", "sort_key=created_at",
-                     "hf_hub_download_helper is slow", "sk-learn-style-estimators", "author: Jane", "basic authentication failed", "http://localhost:3000/@scope"):
+                     "hf_hub_download_helper is slow", "sk-learn-style-estimators", "author: Jane", "basic authentication failed", "auth_check = True", "pwd: /home/user/project", "password: required field",
+                     "authorization: needed from manager before deploy", "mysql is slow when -print is used", "basic INSTALLATION_GUIDE.md",
+                     "hf_hub_download2_file", "rk-3399-board-setup", "git@github.com:org/repo.git", "http://localhost:3000/@scope"):
             self.assertEqual(sessions.clean(text), text)
         self.assertEqual(sessions.clean("a\x1b[2Jb\u202ec\x07"), "a [2Jb c")
 
@@ -1174,9 +1217,10 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
         for text in ("aB3_-" * 80000, "a." * 40000, '"token"' + " " * 40000 + "x", "a:" * 40000, "://" * 40000, "eyJ" * 40000):
             sessions.clean(text)
             sessions.typed("<system-reminder" * 3000 + text)
+        sessions.typed("<system-reminder>x</system-reminder>" * 60000)
         self.assertLess(time.time() - begun, 5)
         self.assertEqual(sessions.typed("<system-reminder>x</system-reminder>No, <pasted_content id=1>y</pasted_content id=1>stop"), "No, stop")
-        odd = [{"type": "user", "message": "text"}, {"type": "user", "origin": "x", "message": {"content": ["text", None, {"type": "tool_result", "is_error": True}]}},
+        odd = [{"type": "user", "message": "text"}, {"type": "user", "message": {"content": 5}}, {"type": "user", "origin": "x", "message": {"content": ["text", None, {"type": "tool_result", "is_error": True}]}},
                {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": None, "input": None}]}}, {"type": "response_item", "payload": {
                    "type": "function_call", "name": None}}, {"type": "tool.execution_complete", "data": {"success": True, "result": "x"}},
                {"type": "gemini", "toolCalls": ["x", {"status": "error", "name": None}]}, {"type": "x", "toolCalls": 3}, []]

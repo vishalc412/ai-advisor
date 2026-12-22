@@ -359,7 +359,7 @@ def judge_versions(new, old, runs, was, target, held, shorter, vague=()):
     worse += ["%s (%d of %d runs, was %d of %d)" % (c, *runs.get(c, [0, 0]), *was[c]) for c in ended]
     firm = [k for k in checked if k not in vague]
     slipped = sum(max([lost(new.get(k, [0, 0]), old[k]) for k in firm if k.startswith(c + " / ")] + (
-        [lost(runs.get(c, [0, 0]), was[c])] if c in ended else [])  + [0]) for c in was)
+        [lost(runs.get(c, [0, 0]), was[c])] if c in ended or any(k.startswith(c + " / ") for k in firm) else []) + [0]) for c in was)
     asked = [k for k in old if k.split(" / ")[0] in target]
     helped = target and verdict(*pooled(runs, target), *pooled(was, target))[0]
     if worse and not firm and not ended or asked and all(k in vague for k in asked):
@@ -379,8 +379,8 @@ def judge_versions(new, old, runs, was, target, held, shorter, vague=()):
     if helped == "HELPED":
         if slipped > 1:
             return "NOT SETTLED: it fixes what it was written for, but something else got worse.", worse
-        doubts = ["one other run failed that passed before, which can be chance, so read that run first"] if worse else []
-        few = sorted(c for c in set(was) - target if min(was[c][1], runs.get(c, [0, 0])[1]) < 3)
+        doubts = ["one other run did worse than before, which can be chance, so read that run first"] if worse else []
+        few = sorted(c for c in was if min(was[c][1], runs.get(c, [0, 0])[1]) < 3)
         if few:
             doubts.append("fewer than three clean runs show what happened to %s" % ", ".join(few))
         weak = ["%s (%d of %d)" % (c, *runs.get(c, [0, 0])) for c in sorted(set(held) - target) if rate(runs.get(c, [0, 0])) < 1]
@@ -430,6 +430,7 @@ def versions(args, new, old, record, target, held):
         print("%d runs per case is the fewest that could settle it." % enough(len(target)))
     tried = remember(record, retro.digest(folder / "src"), "%s On its own tests: new %d of %d, old %d of %d (%s)." % (
         advice, *ours, args.model or "default model"))
+    record["shown"] = "versions-old.json"  # until the round is closed, the old version is the one in use
     if tried:
         print("NOTE  this is comparison %d of this round. Trying until one looks good proves little; tell the developer about the others" % (tried + 1))
     records.store(args.root, record)
@@ -498,11 +499,12 @@ def compare_versions(args):
         if target and len(target) < len(cases):  # the cheap question first: do the new tests fail today?
             first = part(sides["old"][0], target)
             result = execute(args, first, setup, "versions-first")
-            seen = checks(result, "with", True)
+            seen = by_case(result, "with")
             if seen and not result.get("partial") and all(p == t and t >= 3 for p, t in seen.values()):
                 advice = "DROP IT: the old version already passes the new test, so it does not show the problem. Write one that fails today."
                 print("\n%s\nStopped after %d runs, before the rest." % (advice, len(target) * args.runs))
                 remember(record, None, advice)  # the new version was never run
+                record["shown"] = "versions-old.json"
                 (folder / "versions-old.json").write_text(json.dumps(result), encoding="utf-8")
                 records.store(args.root, record)
                 return 0

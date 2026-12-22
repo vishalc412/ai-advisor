@@ -155,7 +155,7 @@ def agreed(record):
             out += ["- %s, round for %s: %s %s The developer said: \"%s\"" % (
                 one["date"], ", ".join(one["lessons"]), "kept." if one["kept"] else "dropped.", line(one["result"]), line(one["words"]))]
             out += ["  - Before that, in the same round: %s" % line(x) for x in one.get("earlier", [])]
-            out += ["  - The plan: %s" % line(one["plan"])] if one.get("plan") else []
+            out += ["  - The plan: %s Approved: \"%s\"" % (line(one["plan"]), line(one.get("agreed", "")))] if one.get("plan") else []
         out += [""] if record.get("rounds") else []
     if record.get("locks"):
         out += ["## Locks", "", "| # | Must never | Blocked by machine | Applies to | Also held by |", "|---|---|---|---|---|"]
@@ -435,8 +435,12 @@ def main():
         if left:
             raise Problem("not ready for review:\n  " + "\n  ".join(left))
         planned = record.get("summary") and any(x["fix"] != "none" and not x["outcome"] for x in record.get("lessons", []))
+        if planned:  # the approval of the whole thing stays; this one is for the round
+            record["round_plan"], record["round_words"] = args.summary, args.words
+            record["review"] = record.get("agreed_before") or args.words
+        else:
+            record["review"], record["summary"] = args.words, args.summary
         record["agreed_before"] = None
-        record["review"], record["round_plan" if planned else "summary"] = args.words, args.summary
     else:  # result
         item, reopen = find(record["evidence"], args.id), args.outcome == "rejected"
         if item["type"] != "assumption":

@@ -43,7 +43,7 @@ The command for each finding, once they agree in step 4: `record.py lesson <name
 
 ## 4. Agree
 
-Show one short table: what went wrong, where, the fix, and the test. Say roughly how many agent runs the comparison takes: cases × 4 runs × 2 versions. After a no, record the finding with `--fix none` and stop. After a yes, record each lesson, save the plan and their words with `record.py review`, then run `retro.py start <name>`. This freezes the old version, its tests and its locks.
+Show one short table: what went wrong, where, the fix, and the test. Say roughly how many agent runs the comparison takes: cases × 3 or 4 runs × 2 versions. After a no, record the finding with `--fix none` and stop. After a yes, record each lesson, save the plan and their words with `record.py review`, then run `retro.py start <name>`. This freezes the old version, its tests and its locks.
 
 ## 5. Change, and compare
 

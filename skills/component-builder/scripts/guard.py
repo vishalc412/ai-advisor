@@ -105,7 +105,7 @@ class Call:
             except ValueError:
                 given = {"command": given}
         self.input = given if isinstance(given, dict) else {"value": given}
-        self.links, self.homes, self.seen, self.line, self.aliases = {}, {}, {}, None, {}
+        self.links, self.homes, self.seen, self.line, self.aliases, self.borrows = {}, {}, {}, None, {}, False
 
     def strings(self, *given, skip=()):
         value = given[0] if given else self.input
@@ -377,7 +377,9 @@ class Command:
         self.words, self.written, self.taken, self.cwd, self.fed = words, written, taken, cwd, fed
         self.first = os.path.basename(words[0]).lower() if words else ""
         self.aliases = {k.lower(): v for a, b in zip(words, words[1:]) if self.first == "git" for k, v in (
-            re.findall(r"(?s)^alias\.([\w-]+)=(.*)", b) if a == "-c" else [(a[6:], b)] if a.lower().startswith("alias.") else [])}
+            re.findall(r"(?is)^alias\.([\w-]+)=(.*)", b) if a == "-c" else [(a[6:], b)] if a.lower().startswith("alias.") else [])}
+        self.borrows = self.first == "git" and any(  # settings that only git will read
+            w.startswith("--config-env") or re.match(r"(?i)include(?:if\..*)?\.path", w) for w in words[1:])
         while self.first == "git" and len(words) > 1 and words[1].startswith("-"):
             valued = words[1] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path")
             if words[1] in ("-C", "--work-tree") and len(words) > 2 or words[1].startswith("--work-tree="):
@@ -515,6 +517,8 @@ class Shell:
             while words and (words[0].startswith("-") and len(words[0]) > 1 or name == "env" and re.match(r"\w+=", words[0]) or
                              name == "timeout" and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", words[0])):
                 option, words = words[0], words[1:]
+                if option.startswith("GIT_CONFIG"):
+                    self.values.update([option.split("=", 1)])
                 if name == "env" and option in ("-S", "--split-string") and words:
                     words = words[0].split() + words[1:]
                 elif words and (option in LONG_VALUES or len(option) == 2 and option[1] in WRAPPERS[name]):
@@ -558,6 +562,10 @@ class Shell:
                 self.call.links[link] = self.call.full(plain[0], os.path.dirname(link))
         texts = []
         self.call.aliases.update(command.aliases)
+        self.call.borrows |= command.borrows
+        if command.second and command.second not in OWN_GIT and (self.call.borrows or any(k.startswith("GIT_CONFIG") for k in self.values) or any(
+                re.search(r"(?:^|/)(?:\.gitconfig|\.?git/config)$", p) for p in self.made)):
+            raise Unclear("it changes git's settings and then uses a word that they may define; write the git command in full")
         meant = self.call.alias(command.second, command.cwd) if command.second else ""
         if meant:
             rest = " ".join("'%s'" % w.replace("'", "'\\''") for w in command.words[2:])

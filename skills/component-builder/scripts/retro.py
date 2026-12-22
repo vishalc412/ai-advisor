@@ -195,7 +195,7 @@ def source_files(folder, skip=None):
 
 
 def unspoiled(folder, record):
-    if digest(folder / ROUND) != record.get("frozen"):
+    if digest(folder / ROUND) != record.setdefault("frozen", digest(folder / ROUND)):
         raise Problem("something in %s/ was changed after the round started, so the comparison would not be fair. Close the round with "
                       "drop, check src/ against your version control, and start again" % ROUND)
 
@@ -263,10 +263,14 @@ def finish(args):
         for lesson in tried:
             lesson["outcome"] = "turned down on %s" % date.today()
         record["review"] = record["review"] or record.pop("agreed_before", None)
+        for key in ("round_plan", "round_words"):
+            record.pop(key, None)
         records.store(args.root, record)
         print("DROPPED before any change. Nothing was built or removed.")
         return 0
-    if not record.get("frozen"):  # an earlier keep, drop or start stopped half way, after everything that matters was saved
+    if "frozen" not in record:  # a round that an earlier version of Crib opened
+        record["frozen"] = digest(folder / ROUND)
+    if not record["frozen"]:  # an earlier keep, drop or start stopped half way, after everything that matters was saved
         shutil.rmtree(folder / ROUND)
         print("The round was already closed; removed what was left of it. src/ is as it was.")
         return 0
@@ -279,6 +283,9 @@ def finish(args):
         if digest(folder / "src") == digest(folder / ROUND / "src"):
             raise Problem("nothing was changed; close the round with drop")
         fits = compared and compared["source"] == digest(folder / "src")
+        if fits and args.unmeasured:
+            raise Problem("this version was compared: %s\n%s" % (compared["advice"], "Close the round with plain keep" if compared[
+                "advice"].startswith("KEEP") else "If the developer still wants it, use --against-result"))
         if not args.unmeasured and not fits:
             raise Problem("%s. Run prove.py %s --versions, or use --unmeasured if the developer decides without it" % (
                 "the source changed after the comparison" if compared and compared["source"] else "the two versions were not compared", args.name))
@@ -290,13 +297,14 @@ def finish(args):
         if checked.returncode:
             raise Problem("the new version does not build yet; fix this first, then compare again:\n%s" % (
                 checked.stdout + checked.stderr).strip())
-    ran = bool(compared)
-    if args.unmeasured or not compared:
-        compared = {"advice": "Not measured."}
+    if keep and args.unmeasured:
+        compared = {"advice": "Not measured after the last change.", "earlier": compared.get("earlier", []) + [compared["advice"]]} if (
+            compared) else {"advice": "Not measured."}
+    compared = compared or {"advice": "Not measured."}
     how = "dropped" if not keep else "kept" if compared["advice"].startswith("KEEP") else (
         "kept unmeasured" if args.unmeasured else "kept against the result")
-    if keep or ran:  # which run now describes the version in use
-        record["shown"] = None if args.unmeasured else "versions-new.json" if keep else "versions-old.json"
+    if keep:  # which run now describes the version in use
+        record["shown"] = None if args.unmeasured else "versions-new.json"
     if not keep:
         if (folder / "src").is_dir() and digest(folder / "src") != digest(folder / ROUND / "src"):
             attempts = folder / "dropped"  # never deleted here: it may hold other work
@@ -310,7 +318,7 @@ def finish(args):
         lesson["outcome"] = "%s on %s" % (how, date.today())
     record.setdefault("rounds", []).append({
         "date": str(date.today()), "lessons": [x["id"] for x in tried],
-        "plan": record.pop("round_plan", ""),
+        "plan": record.pop("round_plan", ""), "agreed": record.pop("round_words", ""),
         "result": compared["advice"], "earlier": compared.get("earlier", []), "kept": keep, "words": args.words})
     if keep and record.get("verdict") and not record["verdict"].startswith("For an earlier version"):
         record["verdict"] = "For an earlier version: " + record["verdict"]

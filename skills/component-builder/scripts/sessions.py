@@ -15,17 +15,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 STARTERS = {"skill", "agent", "task", "activate_skill", "spawn_agent"}
 LOCKED = re.compile(r"Blocked(?: by a lock this project agreed on \(([\w-]+)\)|: the lock ([\w-]+) )")
 FAILED = re.compile(r"(?:exit(?:ed with)? code:?|completed with exit code) (?!0\b)\d+", re.I)
-NAMED = r"(?:pass(?:word|wd|phrase|code)?|pwd|secret|token|(?:api|access|secret|private|encryption|signing)[_-]?key|credentials?|auth|session[_-]?id)"
+NAMED = (r"(?:pass(?:word|wd|phrase)|secret|token|(?<![a-z])(?:pass(?:code)?|pwd|auth|credentials?|session[_-]?id"
+         r"|(?:api|access|secret|private|encryption|signing)[_-]?key))(?:[_-]\w{1,20})?")
 SECRETS = re.compile(  # every repeat has a limit, so that no text can make this slow
     r"-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----.*"
-    r"|\b(?:(?:sk|pk|rk|gh[pousr]|github_pat|glpat|xox[abeprs]|npm|hf|shpat)[-_](?=[\w-]{0,200}\d)[\w-]{10,200}|(?:AKIA|ASIA)[0-9A-Z]{12,40}"
-    r"|AIza[\w-]{20,60}|eyJ[\w-]{8,2000}\.[\w.-]{1,2000}|[\w.+-]{1,64}@(?!\d)[\w-]{1,63}(?:\.[\w-]{1,63}){1,5})"
+    r"|\b(?:(?:gh[pousr]|github_pat|glpat|xox[abeprs]|shpat)[-_](?=[\w-]{0,200}\d)[\w-]{10,200}|(?:hf|npm)_[A-Za-z0-9]{20,200}"
+    r"|[spr]k[-_](?=[\w-]{0,200}\d)[\w-]{20,200}|(?:AKIA|ASIA)[0-9A-Z]{12,40}|AIza[\w-]{20,60}|eyJ[\w-]{8,2000}\.[\w.-]{1,2000}"
+    r"|(?!git@)[\w.+-]{1,64}@(?!\d)[\w-]{1,63}(?:\.[\w-]{1,63}){1,5})"
     r"|(?<=hooks\.slack\.com/services/)\S{1,200}|(?<=://)[^\s/:@\"'<>]{0,100}:(?!\d{1,5}/)[^\s\"'<>]{1,200}@"
-    r"|(?i:\b(?:cookie|authorization)\\?[\"']?\s{0,3}[:=]\s{0,3}[^\n\"']{4,300}"
-    r"|(?<![a-z])" + NAMED + r"(?:[_-]\w{1,20})?\\?[\"']?\s{0,3}[:=]\s{0,3}(?:\\?\"[^\"\n]{1,200}\"?|\\?'[^'\n]{1,200}'?|[^\s\"']{4,200})"
+    r"|(?i:\bcookie\\?[\"']?\s{0,3}[:=]\s{0,3}(?=[^\n\"'=]{1,100}=)[^\n\"']{4,300}"
+    r"|\bauthorization\\?[\"']?\s{0,3}[:=]\s{0,3}(?:\w{1,20}\s{1,3})?(?=\S{0,300}[\d=])[^\s\"']{8,2000}"
+    r"|" + NAMED + r"\\?[\"']?(?:\s{0,3}[:=]\s{0,3}(?:\\?\"[^\"\n]{1,200}\"?|\\?'[^'\n]{1,200}'?|(?=\S{0,200}\d)[^\s\"'/~]\S{1,200})|=[^\s\"'/~]\S{1,200})"
     r"|\b(?:password|passphrase|passcode|secret|token|key)\s{1,3}(?:is|was|to)\s{1,3}(?=\S{0,100}\d)\S{6,200}"
-    r"|\bsshpass\s{1,3}-p\s{0,3}\S{1,200}|\bmysql\w{0,10}\b[^\n]{0,100}?\s-p\S{1,200})"
-    r"|(?i:\bbearer|\bbasic)\s{1,3}(?=\S{0,200}[\dA-Z=])[\w.+/=~-]{12,2000}", re.S)
+    r"|\bpass(?:word|phrase|code)\s{1,3}(?=\S{0,100}\d)(?=\S{0,100}[a-z])\S{6,200}|\bcurl\b[^\n]{0,200}?\s(?:-u|--user)\s{0,3}[^\s:]{1,64}:\S{1,200}"
+    r"|\bsshpass\s{1,3}-p\s{0,3}\S{1,200}|\bmysql\w{0,10}\b[^\n]{0,100}?\s-p(?=[^a-z\s]|\S{6})\S{1,200})"
+    r"|(?i:\bbearer|\bbasic)\s{1,3}(?=\S{0,200}[\d=])[\w.+/=~-]{12,2000}", re.S)
 UNSEEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")  # could steer a terminal
 
 
@@ -60,7 +64,7 @@ def texts(content):
     """What a person typed: plain text, or the text blocks of a message."""
     if isinstance(content, str):
         return [content]
-    return [b["text"] for b in content or [] if isinstance(b, dict) and isinstance(b.get("text"), str)]
+    return [b["text"] for b in (content if isinstance(content, list) else []) if isinstance(b, dict) and isinstance(b.get("text"), str)]
 
 
 def part(value, *keys):
@@ -199,15 +203,23 @@ def starts(kind, value, names):
     return any("/%s/SKILL.md" % n in given or "/%s.md" % n in given and "agents" in given for n in names)
 
 
+def without(text, tag):
+    """The text outside this tag. One that is never closed was typed by a person, so it stays."""
+    out, at = [], 0
+    while True:
+        start = text.find("<" + tag, at)
+        end = text.find("</" + tag, start) if start >= 0 else -1
+        end = text.find(">", end) if end >= 0 else -1
+        if end < 0:
+            return "".join(out) + text[at:].replace("</%s>" % tag, "")
+        out.append(text[at:start])
+        at = end + 1
+
+
 def typed(text):
     """A person's own words, or nothing when the coding agent wrote this message itself."""
     for tag in ("system-reminder", "pasted_content"):
-        kept, rest = [], text
-        while "<" + tag in rest:
-            before, _, rest = rest.partition("<" + tag)
-            kept.append(before)
-            rest = rest.partition("</" + tag)[2].partition(">")[2]
-        text = "".join(kept) + rest
+        text = without(text, tag)
     text = text.strip()
     said = re.search(r"<command-args>(.*?)</command-args>", text, re.S)
     if said:

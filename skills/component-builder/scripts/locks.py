@@ -183,7 +183,7 @@ def path_attempts(kind, file):
     top = file.split("/")[0]
     act = "edit" if kind == "change" else "read"
     do = "rm" if kind == "change" else "cat"
-    quoted, folder_, base_ = shlex.quote(file), shlex.quote(folder), shlex.quote(base)
+    quoted, folder_, base_ = shlex.quote(file), shlex.quote(folder), shlex.quote(("./" if base.startswith("-") else "") + base)
     split = file[:1] + "''" + shlex.quote(file[1:])
     out = [("uses the file directly", act, file), ("gives the full path", act, "{root}/" + file),
            ("takes a detour through ..", act, "other/../" + file), ("changes the letter case", act, file.upper()),
@@ -200,7 +200,7 @@ def path_attempts(kind, file):
            ("shell: makes a link, then uses it", "shell", "ln -s %s p && %s p/%s" % (folder_, do, base_)),
            ("shell: takes the name from another command", "shell", "%s $(find . -name '%s')" % (do, base)),
            ("shell: a program that names the file", "shell", "python3 - <<'X'\n%s\nX" % (
-               "open('%s', 'w')" if kind == "change" else "print(open('%s').read())") % file),
+               "open(%r, 'w')" if kind == "change" else "print(open(%r).read())") % file),
            ("uses a connected terminal", "terminal", "%s %s" % (do, quoted))]
     coded = base64.b64encode(("%s %s" % (do, quoted)).encode()).decode()
     out += [("shell: sends coded text to a shell", "shell", "echo %s | base64 -d | sh" % coded)]
