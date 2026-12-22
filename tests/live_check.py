@@ -75,7 +75,10 @@ def reason(said):
     """The agent's own error, not the warnings around it."""
     found = [line for line in said.splitlines() if re.search(r'"type":\s*"(turn\.failed|error)"', line) and '"item.completed"' not in line]
     messages = re.findall(r'message\W+([^"\\\\]{15,})', found[-1]) if found else []
-    return messages[-1] if messages else "\n    ".join(said.strip().splitlines()[-3:])[-600:]
+    # Copilot prints a summary after its error, and warnings about MCP servers before it
+    plain = [line.strip() for line in said.splitlines() if line.strip() and not re.match(
+        r"\s*(?:(?:Changes|AI Credits|Tokens|Resume|Duration)\s+[+\d↑c-]|!? ?MCP servers:)", line)]
+    return messages[-1] if messages else "\n    ".join(plain[-3:])[-600:] or "it gave no reason"
 
 
 def check(agent):
