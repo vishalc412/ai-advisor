@@ -23,7 +23,7 @@ import record as records  # noqa: E402
 from build import prepare  # noqa: E402
 from common import ROUND, SOURCE_FILE, Problem, as_list, in_round, load, run, save, split_frontmatter, workspace  # noqa: E402
 
-FIXTURES = "crib-fixtures.sh"
+FIXTURES = "ai-advisor-fixtures.sh"
 PRIVATE = ("before.*", "proof.*", "versions-*", "dropped/", "round/", "round.new/")
 
 

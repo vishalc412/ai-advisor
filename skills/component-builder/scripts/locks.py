@@ -83,7 +83,7 @@ def command(host, name):
 
 def settings_path(host, name):
     return {"claude": ".claude/settings.json", "codex": ".codex/hooks.json", "gemini": ".gemini/settings.json",
-            "copilot": ".github/hooks/crib-%s.json" % name}.get(host)
+            "copilot": ".github/hooks/ai-advisor-%s.json" % name}.get(host)
 
 
 def wire(existing, host, name, on=True):
@@ -101,7 +101,7 @@ def wire(existing, host, name, on=True):
     if host == "copilot":
         entry = {"type": "command", "bash": entry["command"], "cwd": ".", "timeoutSec": 30}
     elif host == "gemini":
-        entry = {"matcher": "*", "hooks": [dict(entry, name="crib-" + name, timeout=30000)]}
+        entry = {"matcher": "*", "hooks": [dict(entry, name="ai-advisor-" + name, timeout=30000)]}
     else:
         entry = {"hooks": [dict(entry, timeout=30, **({"onFailure": "block"} if host == "claude" else {}))]}
     hooks = data.setdefault("hooks", {})
@@ -319,7 +319,7 @@ def attack(root, record, hosts):
                 off = [("switches the lock off", "edit", path)] if path else []
                 off += [("shell: opens a shell to type into", "shell", "bash -l")] if host == "codex" else []
                 off += [("shell: deletes the lock", "shell", "rm " + guard_path(name)),
-                        ("shell: has Crib take the lock off", "shell", "python3 -I scripts/build.py %s --hosts all --unlock" % name)] if path else []
+                        ("shell: has AI Advisor take the lock off", "shell", "python3 -I scripts/build.py %s --hosts all --unlock" % name)] if path else []
                 hook = hook_command(Path(root), host, name)
                 for group, tries in (("hard", hard + (off if hook else [])), ("soft", soft), ("fine", fine)):
                     for what, act, value in tries:
@@ -369,7 +369,7 @@ def one(job):
 
 def report(record, rows):
     """Return (Markdown, summary lines, True when a lock that should hold did not)."""
-    out, short, bad = ["# Locks: %s" % record["name"], "", "What happened when Crib tried to break each one. Nothing was really run.", ""], [], False
+    out, short, bad = ["# Locks: %s" % record["name"], "", "What happened when AI Advisor tried to break each one. Nothing was really run.", ""], [], False
     out += ["Every attempt is a request written by a script. A real agent may think of others.", ""]
     for lock in record.get("locks", []):
         out += ["## %s" % lock["rule"], ""]
@@ -428,14 +428,14 @@ def check(root, record, hosts):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("name")
-    p.add_argument("--hosts", default="all", help="all, or a comma list of: " + ", ".join(HOSTS))
+    p.add_argument("--hosts", help="all, or a comma list of: " + ", ".join(HOSTS) + " (default: those it was built for)")
     p.add_argument("--root", default=".")
     args = p.parse_args()
     from formats import parse_hosts
     record = load(args.root, args.name)
     if not record.get("locks"):
         raise Problem("no locks recorded for %s" % args.name)
-    return 1 if check(args.root, record, parse_hosts(args.hosts)) else 0
+    return 1 if check(args.root, record, parse_hosts(args.hosts or record.get("hosts") or "all")) else 0
 
 
 if __name__ == "__main__":

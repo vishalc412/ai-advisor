@@ -1,10 +1,10 @@
 {
-  "name": "knowledge-crib",
+  "name": "ai-advisor",
   "owner": { "name": "Vishal Chawla" },
-  "description": "Tools from the Knowledge Crib family.",
+  "description": "AI Advisor, a builder of skills, agents, instructions and locks for coding agents.",
   "plugins": [
     {
-      "name": "crib-ai-component-builder",
+      "name": "ai-advisor",
       "source": "./",
       "description": "Interviews you, tries the job without help first, builds only what the model gets wrong, turns \"never\" into locks and attacks them, for seven coding agents."
     }

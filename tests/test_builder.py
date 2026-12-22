@@ -60,7 +60,7 @@ class Case(unittest.TestCase):
                         "--effect", "an effect", *more, **kw)
 
     def source(self, text, path="SKILL.md", name="moving-to-tls"):
-        file = self.root / ".crib-ai-component-builder" / name / "src" / path
+        file = self.root / ".ai-advisor" / name / "src" / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding="utf-8")
         return file
@@ -84,7 +84,7 @@ class Case(unittest.TestCase):
 
     def cases(self, name="moving-to-tls", tags=("should-trigger", "should-not-trigger", "output")):
         for tag in tags:
-            case = self.root / ".crib-ai-component-builder" / name / "evals" / tag
+            case = self.root / ".ai-advisor" / name / "evals" / tag
             (case / "graders").mkdir(parents=True, exist_ok=True)
             (case / "prompt.md").write_text("---\ntags: [%s]\n---\n\nMove billing to TLS\n" % tag, encoding="utf-8")
             (case / "graders/01-x.md").write_text("---\ntype: llm\n---\n\nNames every caller.\n", encoding="utf-8")
@@ -318,8 +318,8 @@ class Components(Case):
         self.ready()
         self.source(SKILL_SOURCE)
         self.build()
-        self.assertIn("- [ ] Names every caller.", self.read(".crib-ai-component-builder/moving-to-tls/TESTS.md"))
-        (self.root / ".crib-ai-component-builder/moving-to-tls/evals/output/prompt.md").unlink()
+        self.assertIn("- [ ] Names every caller.", self.read(".ai-advisor/moving-to-tls/TESTS.md"))
+        (self.root / ".ai-advisor/moving-to-tls/evals/output/prompt.md").unlink()
         self.assertIn("no case tagged [output]", self.build(code=1))
 
     def test_codex_file_and_manual_start(self):
@@ -346,6 +346,13 @@ class Components(Case):
         self.build()
         self.build()
         self.assertEqual(self.read("CLAUDE.md").count("@AGENTS.md"), 1)
+        for file in ("AGENTS.md", "CLAUDE.md", "GEMINI.md"):  # sections from before the rename are replaced, not doubled
+            self.write(file, self.read(file).replace("<!-- ai-advisor:", "<!-- crib-ai-component-builder:") + "\nMine.\n")
+        self.build()
+        for file in ("AGENTS.md", "CLAUDE.md", "GEMINI.md"):
+            self.assertNotIn("crib", self.read(file))
+            self.assertEqual(self.read(file).count(":start -->"), 1)
+            self.assertIn("Mine.", self.read(file))
         self.assertTrue(self.read("CLAUDE.md").startswith("# Team"))
         self.assertIn("@./AGENTS.md", self.read("GEMINI.md"))
         self.assertNotIn("Ask first", self.read("CLAUDE.md"))
@@ -393,9 +400,9 @@ target = pathlib.Path(a[2])
 seen = {"args": a, "files": sorted(p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()), "staged": {}}
 cases = []
 for case in sorted((target / "evals").iterdir()):
-    if (case / "crib-fixtures.sh").exists() and "--scaffold" in a:
+    if (case / "ai-advisor-fixtures.sh").exists() and "--scaffold" in a:
         with tempfile.TemporaryDirectory() as t:
-            subprocess.run(["bash", str(case / "crib-fixtures.sh")], cwd=t, check=True)
+            subprocess.run(["bash", str(case / "ai-advisor-fixtures.sh")], cwd=t, check=True)
             seen["staged"][case.name] = sorted(p.relative_to(t).as_posix() for p in pathlib.Path(t).rglob("*") if p.is_file())
     graders = [g.stem for g in sorted((case / "graders").glob("*.md"))]
     cases.append({"name": case.name, "graders": [{"name": g, "config": configs.get(g, {})} for g in graders], "arms": {
@@ -429,8 +436,8 @@ pathlib.Path(%r).write_text(json.dumps(seen))
 
     def test_gap_becomes_the_plan(self):
         self.begin()
-        self.write(".crib-ai-component-builder/moving-to-tls/evals/output/fixtures/db/a.sql", "x")
-        self.write(".crib-ai-component-builder/moving-to-tls/evals/output/graders/02-start.md", "---\ntype: tool_used\ntool: Skill\n---\n")
+        self.write(".ai-advisor/moving-to-tls/evals/output/fixtures/db/a.sql", "x")
+        self.write(".ai-advisor/moving-to-tls/evals/output/graders/02-start.md", "---\ntype: tool_used\ntool: Skill\n---\n")
         self.runner(**{"with": [True, False, False]})
         out = self.script("prove.py", "moving-to-tls", "--before", "--yes")
         self.assertIn("got wrong:    output / 01-x (failed 2 of 3)", out)
@@ -459,8 +466,8 @@ pathlib.Path(%r).write_text(json.dumps(seen))
     def test_a_case_lost_to_an_outside_error_settles_nothing(self):
         self.begin()
         self.cases(tags=("output",))
-        self.write(".crib-ai-component-builder/moving-to-tls/evals/tone/prompt.md", "---\ntags: [output]\n---\n\nx\n")
-        self.write(".crib-ai-component-builder/moving-to-tls/evals/tone/graders/01-x.md", "---\ntype: llm\n---\n\nx\n")
+        self.write(".ai-advisor/moving-to-tls/evals/tone/prompt.md", "---\ntags: [output]\n---\n\nx\n")
+        self.write(".ai-advisor/moving-to-tls/evals/tone/graders/01-x.md", "---\ntype: llm\n---\n\nx\n")
         self.runner(errors={"output": "API error 429"}, **{"with": [True] * 3})
         self.assertIn("every run failed for output", self.script("prove.py", "moving-to-tls", "--before", "--yes", code=2))
         self.assertIn("not tried without help yet", self.rec("gate", code=1))
@@ -486,7 +493,7 @@ pathlib.Path(%r).write_text(json.dumps(seen))
 
     def test_records_from_the_last_version_are_explained(self):
         self.ready()
-        file = self.root / ".crib-ai-component-builder/moving-to-tls/record.json"
+        file = self.root / ".ai-advisor/moving-to-tls/record.json"
         old = json.loads(file.read_text(encoding="utf-8"))
         for key in ("no_trial", "no_locks"):
             old.pop(key)
@@ -523,7 +530,7 @@ pathlib.Path(%r).write_text(json.dumps(seen))
 
     def test_fixture_problems_are_explained(self):
         self.begin()
-        home = ".crib-ai-component-builder/moving-to-tls/evals/output/"
+        home = ".ai-advisor/moving-to-tls/evals/output/"
         self.write(home + "fixtures/a", "x")
         self.write(home + "case.yaml", "x")
         self.assertIn("both fixtures/ and case.yaml", self.script("prove.py", "moving-to-tls", "--before", code=2))
@@ -604,7 +611,7 @@ class Locks(Case):
         self.assertIn("Still possible: shell: a program that builds the name itself", out)
         mine = json.loads(self.read(".claude/settings.json"))
         self.assertEqual((mine["model"], len(mine["hooks"]["PreToolUse"])), ("x", 2))
-        self.assertIn("**got through**", self.read(".crib-ai-component-builder/moving-to-tls/LOCKS.md"))
+        self.assertIn("**got through**", self.read(".ai-advisor/moving-to-tls/LOCKS.md"))
         self.build()
         self.assertEqual(len(json.loads(self.read(".claude/settings.json"))["hooks"]["PreToolUse"]), 2)
 
@@ -672,7 +679,7 @@ class Locks(Case):
         self.build("--unlock")
         self.assertEqual(json.loads(self.read(".claude/settings.json")), {"model": "x"})
         self.assertFalse((self.root / ".agents/guards/moving-to-tls.py").exists())
-        self.assertFalse((self.root / ".github/hooks/crib-moving-to-tls.json").exists())
+        self.assertFalse((self.root / ".github/hooks/ai-advisor-moving-to-tls.json").exists())
 
     def test_a_hook_can_be_unlocked_too(self):
         self.locked(("run", "git push"))
@@ -738,6 +745,29 @@ class Locks(Case):
         for command in ("git -c alias.s=status s", "git config alias.p push", "git unknown", "git status", "GIT_CONFIG_GLOBAL=/tmp/x git status", "GIT_CONFIG_NOSYSTEM=1 git lfs pull", "cat .git/config; git lfs pull",
                         "git -c user.name=a commit -m x", "git lfs ls-files"):
             self.assertFalse(self.ask("Bash", {"command": command}), command)
+
+    def test_a_project_from_before_the_rename(self):
+        self.locked(("change", "db/prod/**"), hosts="claude,copilot")
+        (self.root / ".ai-advisor").rename(self.root / ".crib-ai-component-builder")
+        for name, args in (("record.py", ["gate", "moving-to-tls"]), ("record.py", ["start", "x", "--goal", "g"]), ("retro.py", ["look"])):
+            self.assertIn("mv .crib-ai-component-builder .ai-advisor", self.script(name, *args, code=2))
+        (self.root / ".crib-ai-component-builder").rename(self.root / ".ai-advisor")
+        new, old = ".github/hooks/ai-advisor-moving-to-tls.json", ".github/hooks/crib-moving-to-tls.json"
+        (self.root / new).rename(self.root / old)
+        built = self.read(".ai-advisor/moving-to-tls/built.json")
+        self.write(".ai-advisor/moving-to-tls/built.json", built.replace(new, old))
+        self.assertTrue(self.ask("Bash", {"command": "rm " + old}))
+        self.build(hosts="claude")
+        self.assertTrue((self.root / old).exists())
+        self.assertIn("removed " + old, self.build(hosts="claude,copilot"))
+        self.assertTrue((self.root / new).exists())
+        self.assertFalse((self.root / old).exists())
+
+    def test_attacking_by_hand_tries_what_was_built(self):
+        self.locked(("change", "db/prod/**"), hosts="claude,codex")
+        out = self.script("locks.py", "moving-to-tls")
+        self.assertNotIn("BROKEN", out)
+        self.assertNotIn("Copilot", out)
 
     def test_a_lock_on_a_name_with_spaces(self):
         out = self.locked(("change", "My Docs/**"), ("change", "docs/it's.txt"), ("change", "d/-x.txt"))
@@ -875,7 +905,7 @@ class Check(unittest.TestCase):
 class Retro(Case):
     """A round of improvement, from what went wrong to keep or drop. The paid runner is a stand-in."""
 
-    HOME = ".crib-ai-component-builder/moving-to-tls/"
+    HOME = ".ai-advisor/moving-to-tls/"
 
     def built(self):
         self.ready()
@@ -1025,7 +1055,7 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
             self.retro("both", "--hosts", "codex", "--into", other)
             found = [(Path(other) / n / ".agents/skills/moving-to-tls/SKILL.md").read_text(encoding="utf-8") for n in ("one", "two")]
             self.assertEqual(sorted("Change one service" in f for f in found), [False, True])
-            self.assertFalse((Path(other) / "one/.crib-ai-component-builder").exists())
+            self.assertFalse((Path(other) / "one/.ai-advisor").exists())
 
     def test_the_tests_are_frozen(self):
         self.open()
@@ -1242,14 +1272,14 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
 
     def test_a_lesson_seen_twice_becomes_a_standard(self):
         for name in ("one", "two"):
-            self.write(".crib-ai-component-builder/%s/record.json" % name, json.dumps({
+            self.write(".ai-advisor/%s/record.json" % name, json.dumps({
                 "name": name, "kind": "skill", "evidence": [], "lessons": [
                     {"id": "R1", "topic": "Severity order", "fix": "rule", "change": "c", "outcome": "kept on 2026-01-01"}]}))
         give = lambda topic, **kw: self.script("retro.py", "standard", "--topic", topic, "--rule", "Worst first", "--words", "yes", **kw)
         self.assertIn("does not have a proven fix in two components", give("something else", code=2))
         give("severity order")
         give("severity order")
-        text = self.read(".crib-ai-component-builder/STANDARDS.md")
+        text = self.read(".ai-advisor/STANDARDS.md")
         self.assertEqual(text.count("Worst first (from one, two; agreed"), 1)
         self.assertIn("one", self.script("retro.py", "look"))
 

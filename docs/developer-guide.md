@@ -1,6 +1,6 @@
 # Developer guide
 
-For anyone who wants to change Crib AI Component Builder, or run its scripts without the conversation. To use it, read the [user guide](user-guide.md) instead.
+For anyone who wants to change AI Advisor, or run its scripts without the conversation. To use it, read the [user guide](user-guide.md) instead.
 
 - [How it fits together](#how-it-fits-together)
 - [Set up](#set-up)
@@ -17,7 +17,7 @@ For anyone who wants to change Crib AI Component Builder, or run its scripts wit
 
 ## How it fits together
 
-Crib is one skill with a set of scripts. The coding agent leads the conversation, and the scripts hold it to the rules.
+AI Advisor is one skill with a set of scripts. The coding agent leads the conversation, and the scripts hold it to the rules.
 
 ```mermaid
 flowchart LR
@@ -72,7 +72,7 @@ python3 -I skills/component-builder/scripts/check.py skills/component-builder
 
 There is nothing to install. The default branch is `Master`, with a capital M.
 
-To try your copy in Claude Code, start it in some other project with `claude --plugin-dir /path/to/crib-builder`.
+To try your copy in Claude Code, start it in some other project with `claude --plugin-dir /path/to/ai-advisor`.
 
 ## Run the scripts by hand
 
@@ -81,7 +81,7 @@ Run every script from the root of the project you are building for, with `python
 This sequence builds a skill with one lock for Claude Code and Codex. `S` stands for the scripts folder.
 
 ```
-S=/path/to/crib-builder/skills/component-builder/scripts
+S=/path/to/ai-advisor/skills/component-builder/scripts
 
 python3 -I $S/record.py start release-notes --goal "Write release notes in our house format"
 python3 -I $S/record.py evidence release-notes --type said --text "Breaking changes always come first"
@@ -93,7 +93,7 @@ python3 -I $S/record.py lock release-notes --rule "Never change the production d
   --blocks change --match "db/prod/**"
 ```
 
-Write the test cases in `.crib-ai-component-builder/release-notes/evals/` as shown in [testing.md](../skills/component-builder/references/testing.md).
+Write the test cases in `.ai-advisor/release-notes/evals/` as shown in [testing.md](../skills/component-builder/references/testing.md).
 
 Next comes the trial without help. The first command only prints the size of the run; add `--yes` to run it. The second is for when you skip the trial, as here.
 
@@ -109,7 +109,7 @@ python3 -I $S/record.py review release-notes --summary "Release notes, breaking 
 python3 -I $S/record.py gate release-notes
 ```
 
-Write `.crib-ai-component-builder/release-notes/src/SKILL.md`:
+Write `.ai-advisor/release-notes/src/SKILL.md`:
 
 ```markdown
 ---
@@ -137,7 +137,7 @@ Exit codes: 0 is fine, 1 means a check or the gate failed, 2 means the script st
 
 ## The record
 
-Everything about one component lives in `.crib-ai-component-builder/<name>/` in the user's project:
+Everything about one component lives in `.ai-advisor/<name>/` in the user's project:
 
 | File | Written by | In git? |
 |---|---|---|
@@ -201,7 +201,7 @@ Most changes to the record cancel the approval. That is intended: nobody can agr
 
 Then it writes the files, attacks the locks, and prints the status.
 
-In a shared file such as `AGENTS.md`, the build changes only its own section, between `<!-- crib-ai-component-builder:<name>:start -->` and `…:end -->`. Point 6 does not cover that section: an edit made there by hand is replaced without a warning.
+In a shared file such as `AGENTS.md`, the build changes only its own section, between `<!-- ai-advisor:<name>:start -->` and `…:end -->`. Point 6 does not cover that section: an edit made there by hand is replaced without a warning.
 
 ## Locks
 
@@ -229,7 +229,7 @@ Inside `guard.py`:
 | soft | may get through; the report names it as a gap |
 | fine | ordinary work that must pass; if stopped, the lock is too strict |
 
-`locks.py` hands each attempt to the exact hook command found in the built settings, inside a temporary copy. Nothing is really run. `python3 -I $S/locks.py <name> --hosts claude,codex` repeats the attack. Always name the coding agents you built for: the default is all of them, and one you did not build for shows up as `BROKEN`.
+`locks.py` hands each attempt to the exact hook command found in the built settings, inside a temporary copy. Nothing is really run. `python3 -I $S/locks.py <name>` repeats the attack for the coding agents you last built for.
 
 **If you change `guard.py`,** also add the trick you closed to `path_attempts()` or `run_attempts()`, and add ordinary commands that look like it to the tests. Stopping normal work is as bad as letting something through. Users get the change only when they build again.
 
@@ -349,6 +349,6 @@ It works in a throwaway folder, uses your own login, and makes one short paid ru
 ```
 export CLAUDE_CONFIG_DIR=$(mktemp -d)
 claude plugin marketplace add vishalc412/crib-builder
-claude plugin install crib-ai-component-builder@knowledge-crib
+claude plugin install ai-advisor@ai-advisor
 claude plugin list
 ```

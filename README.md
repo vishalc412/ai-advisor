@@ -1,10 +1,8 @@
-# Crib AI Component Builder
+# AI Advisor
 
 **It tries the job without help before it builds anything.**
 
-Tell Crib AI Component Builder what you need. It interviews you, tries the job without help first, builds only what the model got wrong, and turns every "must never" into a lock that it then tries to break. It writes for seven coding agents.
-
-Part of the Knowledge Crib family.
+Tell AI Advisor what you need. It interviews you, tries the job without help first, builds only what the model got wrong, and turns every "must never" into a lock that it then tries to break. It writes for seven coding agents.
 
 **Guides:** [user guide](docs/user-guide.md) · [developer guide](docs/developer-guide.md) · [release notes](docs/release-notes.md)
 
@@ -14,7 +12,7 @@ Part of the Knowledge Crib family.
 2. **Recommends the right thing.** A skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle of several, or nothing at all. You can overrule it.
 3. **Evaluates every choice.** If you go against its recommendation, it shows what you gain, what could go wrong, how hard it is to undo, and a safer way to get what you want. You decide.
 4. **Tries it without help first.** It runs your real test cases on the bare model, after you agree to the size of the run. What fails is what it writes rules for. If nothing fails, it recommends building nothing.
-5. **Turns "never" into a lock, then attacks it.** "Never touch the production files" becomes a check before every tool call. Crib then tries the common ways around it, more than twenty for a file, checks that ordinary work still passes, and shows what held, what got through, and what is only an instruction. Locks work in Claude Code, GitHub Copilot, Gemini CLI and Codex.
+5. **Turns "never" into a lock, then attacks it.** "Never touch the production files" becomes a check before every tool call. AI Advisor then tries the common ways around it, more than twenty for a file, checks that ordinary work still passes, and shows what held, what got through, and what is only an instruction. Locks work in Claude Code, GitHub Copilot, Gemini CLI and Codex.
 6. **Gives a verdict at the end.** It compares with and without, check by check: keep it, trim it, do not keep it, or not settled, which is common with few runs.
 7. **Learns from what went wrong.** After a comparison or real use, it looks for failed checks, your corrections and repeated errors. Each finding becomes a failing test before anything changes. Then the old and the new version run on the same frozen tests, and you keep or drop the new one. [More below](#how-it-learns).
 8. **Designs agents in full.** Job, inputs, limits, report, model, effort, turn limit and connections. An agent gets only the access you agreed to.
@@ -34,7 +32,7 @@ It needs Python 3.9 or later, and nothing else. The trial and the comparison als
 
 ```
 /plugin marketplace add vishalc412/crib-builder
-/plugin install crib-ai-component-builder@knowledge-crib
+/plugin install ai-advisor@ai-advisor
 ```
 
 **Other coding agents**: copy `skills/component-builder` into `.agents/skills/` in your project, or run `npx skills add vishalc412/crib-builder`.
@@ -43,7 +41,7 @@ It needs Python 3.9 or later, and nothing else. The trial and the comparison als
 
 In Codex, start with `$component-builder`, because Codex may show the model only the names of skills. In Gemini CLI, ask in your own words.
 
-Call `/crib-ai-component-builder:component-builder` in Claude Code and Crib AI greets you with a menu: create a skill, an agent or instructions, audit what you have, continue earlier work, or describe something else.
+Call `/ai-advisor:component-builder` in Claude Code and AI Advisor greets you with a menu: create a skill, an agent or instructions, audit what you have, continue earlier work, or describe something else.
 
 Or skip the menu and ask in your own words:
 
@@ -55,7 +53,7 @@ Or skip the menu and ask in your own words:
 - "Make sure no agent can ever push to git here"
 - "I'm back with the results of the TLS trial"
 
-If your coding agent starts without it, call it by name: `/crib-ai-component-builder:component-builder` in Claude Code. In our trials this was needed most often for "write a CLAUDE.md".
+If your coding agent starts without it, call it by name: `/ai-advisor:component-builder` in Claude Code. In our trials this was needed most often for "write a CLAUDE.md".
 
 ## What it writes
 
@@ -78,7 +76,7 @@ Ask "what went wrong with the release-notes skill?", or let it look by itself af
 - **It cannot move the goalposts.** You agree to the failing test first, and the tests are frozen before the change. If a test marked `held-out` still fails, the result says that the fix may not work beyond the case it was written for.
 - **It never loosens a lock or widens an agent's access.** That stays an ordinary change with its own review.
 - **Past sessions are read only after your yes**, on your machine, for this project only. It understands the logs of Claude Code, Codex, Copilot CLI and Gemini CLI, and hides the secrets it recognises, which is not all of them. What it finds becomes part of your coding agent's conversation.
-- **Lessons can spread.** Trouble with a proven fix in two components can become one line in `.crib-ai-component-builder/STANDARDS.md`, which later interviews start from.
+- **Lessons can spread.** Trouble with a proven fix in two components can become one line in `.ai-advisor/STANDARDS.md`, which later interviews start from.
 
 A few runs often cannot settle whether a change helped, and then it says so.
 
@@ -90,15 +88,15 @@ A lock is a small Python file in `.agents/guards/`, called by the hook settings 
 - **It applies to the whole project**, unless it belongs to one agent. Your own sessions are stopped too.
 - **Codex and Copilot CLI need your trust first.** In Codex, each teammate opens `/hooks` once and trusts the lock. In Copilot, they say yes when it asks to trust the folder, and add `--trust-folder` to `copilot -p`. Until then both run without the lock, and do not say so.
 - **It fails closed.** If the lock cannot run, cannot read a command, or takes longer than ten seconds, the call is blocked. A teammate without `python3` is blocked too.
-- **Only a person takes it off.** Ask Crib to unlock it, then run the line it gives you in your own terminal.
+- **Only a person takes it off.** Ask AI Advisor to unlock it, then run the line it gives you in your own terminal.
 
 ## What it adds to your project, and how to remove it
 
-A build writes the files in the table above, the locks in `.agents/guards/`, and one entry for each lock in the settings of the coding agents you chose, such as `.claude/settings.json`. It lists every file it wrote. While a lock is on, no coding agent can edit those settings. The only runs that cost anything are the trial and the comparison. Crib shows their size first, such as "4 cases x 4 runs x 2 = 32 agent runs", and they use your own plan or key.
+A build writes the files in the table above, the locks in `.agents/guards/`, and one entry for each lock in the settings of the coding agents you chose, such as `.claude/settings.json`. It lists every file it wrote. While a lock is on, no coding agent can edit those settings. The only runs that cost anything are the trial and the comparison. AI Advisor shows their size first, such as "4 cases x 4 runs x 2 = 32 agent runs", and they use your own plan or key.
 
-To remove a component, first take off its locks: ask Crib to unlock them, and run the line it gives you. Then delete the files listed in `.crib-ai-component-builder/<name>/built.json`, its section in `AGENTS.md` or `CLAUDE.md` if it has one, and that folder.
+To remove a component, first take off its locks: ask AI Advisor to unlock them, and run the line it gives you. Then delete the files listed in `.ai-advisor/<name>/built.json`, its section in `AGENTS.md` or `CLAUDE.md` if it has one, and that folder.
 
-Your decisions stay in `.crib-ai-component-builder/<name>/`. Commit that folder: it explains why each rule exists. It holds your own words, so check it before making a repository public.
+Your decisions stay in `.ai-advisor/<name>/`. Commit that folder: it explains why each rule exists. It holds your own words, so check it before making a repository public.
 
 Full examples: [house rules with a trial and a lock](examples/house-rules/README.md), [an agent for customer reviews](examples/customer-reviews/README.md), and [a TLS migration with no example to learn from](examples/tls-migration/README.md).
 

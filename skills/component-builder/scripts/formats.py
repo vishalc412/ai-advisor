@@ -167,7 +167,7 @@ def instruction_files(root, name, text, patterns, hosts):
     for host, path, line in (("claude", "CLAUDE.md", "@AGENTS.md"), ("gemini", "GEMINI.md", "@./AGENTS.md")):
         file = Path(root) / path
         existing = file.read_text(encoding="utf-8") if file.is_file() else ""
-        if host in left and (line not in existing or "crib-ai-component-builder:shared-instructions" in existing):
+        if host in left and (line not in existing or ":shared-instructions:start -->" in existing):
             shared[path] = ("shared-instructions", line)
     if shared.keys() & {"CLAUDE.md", "GEMINI.md"}:
         notes.append("AGENTS.md holds the text; the other files import it, so there is one copy to maintain")

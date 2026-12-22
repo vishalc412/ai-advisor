@@ -1,30 +1,48 @@
 # Release notes
 
-Every version up to 0.6.0. All were made on 22 December 2026. There are no git tags; each version names the commit that introduced it.
+Every version up to 0.7.0. All were made on 22 December 2026. There are no git tags; each version names the commit that introduced it.
 
-**On this page:** [Updating](#updating) · [0.6.0](#060-learn-from-use) · [0.5.1](#051-copilot-locks) · [0.5.0](#050-prove-it-first-and-locks) · [0.4.0](#040-new-name) · [0.3.0](#030-a-greeting-and-a-menu) · [0.2.0](#020-full-agents-instructions-bundles-and-audits) · [0.1.0](#010-first-version) · [Known limits](#known-limits)
+**On this page:** [Updating](#updating) · [0.7.0](#070-ai-advisor) · [0.6.0](#060-learn-from-use) · [0.5.1](#051-copilot-locks) · [0.5.0](#050-prove-it-first-and-locks) · [0.4.0](#040-new-name) · [0.3.0](#030-a-greeting-and-a-menu) · [0.2.0](#020-full-agents-instructions-bundles-and-audits) · [0.1.0](#010-first-version) · [Known limits](#known-limits)
 
 ## Updating
 
+This tool was called **Crib AI Component Builder** until 0.6.0, so updating to 0.7.0 means a new installation. In your terminal:
+
 ```
-claude plugin marketplace update knowledge-crib
-claude plugin update crib-ai-component-builder@knowledge-crib
+claude plugin uninstall crib-ai-component-builder@knowledge-crib
+claude plugin marketplace remove knowledge-crib
+claude plugin marketplace add vishalc412/crib-builder
+claude plugin install ai-advisor@ai-advisor
 ```
 
-Then restart Claude Code.
+If the first line says that the plugin is not installed, go on with the next one. Then restart Claude Code.
 
-| You come from | What to do |
+**In each project where you built something:**
+
+1. Commit your work.
+2. Rename the folder with your decisions: `mv .crib-ai-component-builder .ai-advisor`. If you forget, AI Advisor stops and prints this line.
+3. Build each component again. This also brings the newest fixes to your locks. Old sections in `AGENTS.md` and similar files are replaced, and old hook files for Copilot are removed.
+
+| You come from | Also |
 |---|---|
-| 0.5.0 or 0.5.1 | Build every component that has a lock again. A lock is a file in your project, so it gets the fixes below only when you build. |
-| 0.4.0 | The next build of each component asks two new questions: a trial without help, and what must never happen. |
-| 0.3.0 or earlier | The plugin and the folder for saved work have new names. Follow the steps below. |
+| 0.4.0 or earlier | The next build of each component asks two new questions: a trial without help, and what must never happen. |
+| 0.3.0 or earlier | Uninstall `crib-builder@knowledge-crib` instead. The folder to rename is `.crib-builder/`. |
+| The very first version | Uninstall `bob@knowledge-crib` instead. The folder to rename is `.bob-builder/`. |
 
-**From 0.3.0 or earlier.** Commit your project first, because this move has hardly been tested.
+## 0.7.0: AI Advisor
 
-1. Uninstall the old plugin: `crib-builder@knowledge-crib`, or `bob@knowledge-crib` from the very first version. Then install the new one.
-2. In your project, rename `.crib-builder/` (or `.bob-builder/`) to `.crib-ai-component-builder/`.
-3. In `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md`, delete each old section between `<!-- crib-builder:<name>:start -->` and `:end -->` (or `bob-builder:`). Otherwise the next build adds the same text a second time.
-4. Build each component again. It asks the two new questions named above.
+**Changed**
+
+- **New name.** Crib AI Component Builder is now **AI Advisor**, because "Crib" belongs to Knowledge Crib, a different product. The plugin, the marketplace, the folder for saved work and the markers in shared files have new names.
+- Projects built under any earlier name still work after one folder rename. See [Updating](#updating).
+
+**Fixed**
+
+- Running `locks.py` by hand no longer reports `BROKEN` for coding agents that you did not build for.
+
+**New**
+
+- A user guide, a developer guide and these release notes.
 
 ## 0.6.0: learn from use
 
@@ -98,7 +116,7 @@ Then restart Claude Code.
 
 `7b93bd2`.
 
-- Crib greets you and offers a menu when you have not said what you need.
+- It greets you and offers a menu when you have not said what you need.
 - The length of the interview follows what is still unknown, not a fixed list.
 
 ## 0.2.0: full agents, instructions, bundles and audits
@@ -125,7 +143,7 @@ Then restart Claude Code.
 
 ## Known limits
 
-These apply to 0.6.0:
+These apply to 0.7.0:
 
 - **A lock is not a sandbox.** A program that puts a file name together still gets through. So do changes made by `git pull`, `git stash`, a build or a formatter.
 - **Codex and Copilot run without a new lock until you trust it,** and do not say so.
@@ -134,7 +152,6 @@ These apply to 0.6.0:
 - **The automatic trial and comparisons** need Claude Code.
 - **The whole conversation** has been tried in Claude Code only.
 - **Windows** has not been tested.
-- **`locks.py` run by hand** reports `BROKEN` for coding agents you did not build for, unless you name yours with `--hosts`.
-- **Few runs often settle nothing.** There is no evidence that components made with Crib are better than those made with other builders.
+- **Few runs often settle nothing.** There is no evidence that components made with AI Advisor are better than those made with other builders.
 
 The full record is under [What has been tested](../README.md#what-has-been-tested).

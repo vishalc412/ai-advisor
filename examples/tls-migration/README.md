@@ -1,6 +1,6 @@
 # Example: a TLS migration agent, starting from only a vision
 
-This came from a real run of Crib AI Component Builder in Claude Code on 22 December 2026, with a tester playing the developer. The agent has never been used on a real migration, and its research was mostly search summaries. It shows the process. Do not use it as TLS advice.
+This came from a real run of AI Advisor in Claude Code on 22 December 2026, with a tester playing the developer. The agent has never been used on a real migration, and its research was mostly search summaries. It shows the process. Do not use it as TLS advice.
 
 | Step | What happened |
 |---|---|

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Blocks what this project agreed an AI agent must never do. Written by Crib AI Component Builder.
+"""Blocks what this project agreed an AI agent must never do. Written by AI Advisor.
 
 The coding agent runs it before each tool call. Exit code 2 blocks the call, 0 lets it through.
-To change a lock, change it in Crib and build again. To switch it off, a person runs that build with --unlock.
+To change a lock, change it in AI Advisor and build again. To switch it off, a person runs that build with --unlock.
 """
 import faulthandler
 import fnmatch
@@ -866,7 +866,7 @@ def main():
     caller = str(data.get("agent_type") or "").split(":")[-1]
     own = [{"kind": "change", "match": m, "own": True, "say": "The files that hold these locks are changed by hand, not by an agent."}
            for m in (".agents/guards", ".claude/settings.json", ".claude/settings.local.json", ".gemini/settings.json",
-                     ".codex/hooks.json", ".github/hooks/crib-*", ".cursor/hooks.json")]
+                     ".codex/hooks.json", ".github/hooks/ai-advisor-*", ".github/hooks/crib-*", ".cursor/hooks.json")]
     own.append({"kind": "unlock", "match": "--unlock", "say": "Only a person takes a lock off, in their own terminal."})
     told = host in ("claude", "codex")  # only these say which agent is calling; elsewhere a lock holds for everyone
     for rule in RULES + own:

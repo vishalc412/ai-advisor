@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (HOME, KINDS, PART_KINDS, STANDARDS, Problem, as_list, ids_in, in_round, load, run, save, valid_name,  # noqa: E402
+from common import (KINDS, PART_KINDS, STANDARDS, Problem, as_list, home, ids_in, in_round, load, run, save, valid_name,  # noqa: E402
                     workspace)
 
 EVIDENCE = ("said", "repo", "doc", "example", "failure", "assumption")
@@ -315,7 +315,7 @@ def main():
         save(args.root, {"schema": 2, "name": args.name, "goal": args.goal, "kind": None, "evidence": [],
                          "decisions": [], "questions": [], "review": None})
         print("started %s" % folder)
-        rules = Path(args.root) / HOME / STANDARDS
+        rules = home(args.root) / STANDARDS
         lines = [x for x in rules.read_text(encoding="utf-8").splitlines() if x.startswith("- ")] if rules.is_file() else []
         if lines:
             print("%s has %d line(s) agreed for this project. Offer each that fits as a default:\n%s" % (STANDARDS, len(lines), "\n".join(lines)))

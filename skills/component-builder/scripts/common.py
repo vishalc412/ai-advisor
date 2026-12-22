@@ -4,7 +4,8 @@ import re
 import sys
 from pathlib import Path
 
-HOME = ".crib-ai-component-builder"
+HOME = ".ai-advisor"
+OLD_NAMES = ("crib-ai-component-builder", "crib-builder", "bob-builder")  # what this tool was called before 0.7.0
 STANDARDS = "STANDARDS.md"
 ROUND = "round"  # the frozen old version while an improvement is being tried
 KINDS = ("skill", "agent", "instructions", "prompt", "hook", "mcp", "script", "bundle", "nothing")
@@ -26,8 +27,18 @@ def valid_name(name):
     return name
 
 
+def home(root):
+    """The folder with everything agreed in this project."""
+    now = Path(root) / HOME
+    for old in OLD_NAMES:
+        if not now.exists() and (Path(root) / ("." + old)).is_dir():
+            raise Problem("this project's saved work is in .%s, from before this tool was renamed to AI Advisor. Tell the developer, then "
+                          "rename the folder and go on:\n  mv .%s %s" % (old, old, HOME))
+    return now
+
+
 def workspace(root, name):
-    return Path(root) / HOME / valid_name(name)
+    return home(root) / valid_name(name)
 
 
 def in_round(root, name):
