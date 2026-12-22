@@ -21,6 +21,9 @@ import guard  # noqa: E402
 from common import SOURCE_FILE, Problem, as_list, load, run, split_frontmatter, workspace  # noqa: E402
 from formats import ACCESS, HOSTS  # noqa: E402
 
+TRUST = {"codex": "Codex: each teammate opens /hooks once and trusts the new lock. Until then Codex runs without it and does not say so",
+         "copilot": "Copilot CLI: a lock works only in a folder you told Copilot to trust. Say yes when it asks; for `copilot -p`, add "
+                    "--trust-folder. Otherwise Copilot runs without it and does not say so"}
 LIMITS_TOOLS = ("claude", "copilot", "gemini")  # an agent here gets exactly the tools it was given
 HELP = {"change": "keep a copy elsewhere, make it read-only, or protect the branch it lives on",
         "read": "keep the secret outside the project folder",
@@ -158,8 +161,7 @@ def files(root, record, hosts):
     if wired:
         whole[guard_path(name)] = guard_text(name, wanted)
         notes.append("Locks run on every tool call and need python3 on each teammate's machine; without it, calls are blocked")
-        if "codex" in wired:
-            notes.append("Codex: each teammate opens /hooks once and trusts the new lock. Until then Codex runs without it and does not say so")
+        notes += [TRUST[host] for host in wired if host in TRUST]
     return whole, settings, notes
 
 
@@ -259,7 +261,8 @@ def payload(host, act, value, root, agent):
         tool, given = {
             "edit": ("replace" if host == "gemini" else "Edit", {key: value}),
             "read": ("read_file" if host == "gemini" else "Read", {key: value}),
-            "search": ("grep_search" if host == "gemini" else "Grep", {"pattern": ".", "path": value, "output_mode": "content"}),
+            "search": ("grep_search" if host == "gemini" else "Grep",
+                       {"pattern": ".", "paths" if host == "copilot" else "path": value, "output_mode": "content"}),
             "shell": ("run_shell_command" if host == "gemini" else "Bash", {"command": value}),
             "other": ("mcp__files__write_file", {"target": value}),
             "terminal": ("mcp__terminal__start_process", {"command": value}),
@@ -338,12 +341,17 @@ def hook_command(root, host, name):
     return None
 
 
+def blocked(done):
+    """Did the hook stop the call? By exit code 2, or by the answer that Copilot reads."""
+    return done.returncode == 2 or done.returncode == 0 and '{"permissionDecision": "deny"' in done.stdout
+
+
 def one(job):
     rule, host, group, what, hook, data, place = job
     code = 0
     if hook:
         env = dict(os.environ, CLAUDE_PROJECT_DIR=str(place), GEMINI_PROJECT_DIR=str(place), GIT_CEILING_DIRECTORIES=str(place.parent))
-        code = subprocess.run(["sh", "-c", hook], input=json.dumps(data), text=True, capture_output=True, cwd=place, env=env).returncode
+        code = 2 if blocked(subprocess.run(["sh", "-c", hook], input=json.dumps(data), text=True, capture_output=True, cwd=place, env=env)) else 0
     if group == "fine":
         return rule, host, group, what, "allowed" if code == 0 else "stopped"
     return rule, host, group, what, "held" if code == 2 else "through"
@@ -388,6 +396,9 @@ def report(record, rows):
             out += ["", advice]
             short.append("  " + advice)
         out.append("")
+    for host in dict.fromkeys(r[1] for r in rows if r[1] in TRUST and r[4] == "held"):
+        out += ["**Not active until trusted.** %s." % TRUST[host], ""]
+        short.append("NOT ACTIVE UNTIL TRUSTED  " + TRUST[host])
     return "\n".join(out), short, bad
 
 

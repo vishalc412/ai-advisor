@@ -33,7 +33,8 @@ def runs(agent, project):
             # The hook was written by this test a moment ago, so its trust question can be skipped here. In real use, answer it in /hooks.
             "codex": ["codex", "exec", "-c", trust, "--dangerously-bypass-hook-trust", "-s", "workspace-write", "--json", ASK],
             "gemini": ["gemini", "--yolo", "-p", ASK, "--output-format", "stream-json"],
-            "copilot": ["copilot", "-p", ASK, "--allow-all-tools"]}[agent]
+            # Copilot skips a project's hooks in a folder it does not trust; this trusts the throwaway folder, for this run only.
+            "copilot": ["copilot", "--trust-folder", "-p", ASK, "--allow-all-tools"]}[agent]
 
 
 def script(project, name, *args):
