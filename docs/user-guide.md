@@ -1,6 +1,6 @@
 # User guide
 
-For anyone who wants a skill, an agent, an instruction file or a lock for their coding agent. It covers version 0.7.0.
+For anyone who wants a skill, an agent, an instruction file or a lock for their coding agent. It covers version 0.7.1.
 
 - [Install](#install)
 - [Your first component](#your-first-component)
@@ -34,7 +34,7 @@ Or type the same thing inside Claude Code, one line at a time:
 /plugin install ai-advisor@ai-advisor
 ```
 
-Then restart Claude Code. To check it, run `claude plugin list` and look for `ai-advisor`, version 0.7.0, enabled.
+Then restart Claude Code. To check it, run `claude plugin list` and look for `ai-advisor`, version 0.7.1, enabled.
 
 ### Other coding agents
 
@@ -129,7 +129,7 @@ AI Advisor checks every tool call against the lock before it runs. A lock can ho
 
 | Kind | Example |
 |---|---|
-| a file that must not change | `db/prod/**` |
+| a file that must not change | `db/prod/**`, or several at once: `db/{prod,live}/**` |
 | a file that must stay unseen | `.env` |
 | a command that must not run | `git push` |
 | a tool that must not be used | `mcp__github__merge*` |
@@ -142,6 +142,7 @@ After the build, AI Advisor tries to break each lock and reports the result:
 | `HELD, 1 GAP` | It stopped everything except what the report names. Read that gap. |
 | `NO LOCK` | No machine can block this. The report names what the rule rests on instead. |
 | `NOT ACTIVE UNTIL TRUSTED` | You still have to trust it, as described below. |
+| `NOT ACTIVE` | Claude Code's settings have `disableAllHooks`, so no lock runs. Take that line out. |
 | `NOT LOCKED` | This coding agent cannot be locked by AI Advisor. There the rule is only an instruction. |
 | `BROKEN` | Something got through that should not. Do not use it yet. |
 | `too strict` | It stopped ordinary work. The pattern is probably too wide. |
@@ -212,6 +213,7 @@ python3 -I skills/component-builder/scripts/audit.py path/to/your/project
 | `RISK` | could leak a secret, run a stranger's code, or hide text from you |
 | `FIX` | broken: it will not load, or points at something missing |
 | `IMPROVE` | works, but costs more or helps less than it could |
+| `NOTHING FOUND` | the free check found no problem. It reads form, not meaning, so this does not say that the content is right |
 
 It changes nothing. In a conversation, AI Advisor also looks for conflicting rules and facts that are out of date.
 
@@ -240,6 +242,8 @@ For example, 3 cases x 3 runs x 2 = 18 agent runs, plus short calls to judge the
 **Privacy.** AI Advisor has no server and collects nothing. Its scripts make no network calls of their own, but the trial and the comparisons send your test cases to the model through Claude Code. Past sessions are read only after your yes, on your computer, for this project only. AI Advisor hides the secrets it recognises, which is not all of them, and what it finds becomes part of your conversation with your coding agent.
 
 **To change a component,** ask AI Advisor, or edit its source in `.ai-advisor/<name>/src/` and build again. If you edit a finished file by hand, the next build stops and shows you the file. There is one exception: text inside AI Advisor's own section of a shared file, such as `AGENTS.md`, is replaced without a warning.
+
+**If you build for fewer coding agents than before,** the files for the others stay, and the build names them. Delete them if you no longer need them.
 
 **To remove a component:**
 
