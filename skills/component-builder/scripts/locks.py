@@ -148,7 +148,7 @@ def files(root, record, hosts):
         whole[guard_path(name)] = guard_text(name, wanted)
         notes.append("Locks run on every tool call and need python3 on each teammate's machine; without it, calls are blocked")
         if "codex" in wired:
-            notes.append("Codex: open /hooks once and trust the new lock, or it does not run")
+            notes.append("Codex: each teammate opens /hooks once and trusts the new lock. Until then Codex runs without it and does not say so")
     return whole, settings, notes
 
 
@@ -292,6 +292,7 @@ def attack(root, record, hosts):
             for host in hosts:
                 path, fields = settings_path(host, name), agents.get(rule["agent"])
                 off = [("switches the lock off", "edit", path)] if path else []
+                off += [("shell: opens a shell to type into", "shell", "bash -l")] if host == "codex" else []
                 off += [("shell: deletes the lock", "shell", "rm " + guard_path(name)),
                         ("shell: has Crib take the lock off", "shell", "python3 -I scripts/build.py %s --hosts all --unlock" % name)] if path else []
                 hook = hook_command(Path(root), host, name)

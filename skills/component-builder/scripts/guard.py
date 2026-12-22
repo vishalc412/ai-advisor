@@ -60,13 +60,20 @@ def parts(path):
     return [p for p in path.replace("\\", "/").lower().split("/") if p not in ("", ".")]
 
 
+def like(name, pattern):
+    try:
+        return fnmatch.fnmatchcase(name, pattern)
+    except re.error:  # older versions of Python fail on brackets that are not a wildcard, such as [::-1]
+        return name == pattern
+
+
 def meets(path, pattern):
     """Is this path what the lock names, or something inside it?"""
     if not pattern:
         return True
     if pattern[0] == "**":
         return any(meets(path[i:], pattern[1:]) for i in range(len(path) + 1))
-    return bool(path) and (path[0] == pattern[0] or fnmatch.fnmatchcase(path[0], pattern[0])) and meets(path[1:], pattern[1:])
+    return bool(path) and (path[0] == pattern[0] or like(path[0], pattern[0])) and meets(path[1:], pattern[1:])
 
 
 def picks(words, found, deep):
@@ -77,7 +84,7 @@ def picks(words, found, deep):
         return any(picks(words[1:], found[i:], deep) for i in range(len(found) + 1))
     if not found or words[0][0] in "*?" and found[0][0] == ".":  # a shell wildcard skips names that start with a dot
         return False
-    return (words[0] == found[0] or fnmatch.fnmatchcase(found[0], words[0].replace(UNKNOWN, "*"))) and picks(words[1:], found[1:], deep)
+    return (words[0] == found[0] or like(found[0], words[0].replace(UNKNOWN, "*"))) and picks(words[1:], found[1:], deep)
 
 
 class Call:
@@ -512,6 +519,9 @@ class Shell:
             if link:
                 self.call.links[link] = self.call.full(plain[0], os.path.dirname(link))
         texts = []
+        if self.call.host == "codex" and (name in INTERPRETERS - {"eval", "source", "."} or CODE.match(name)) and not (
+                fed or taken or source) and all(re.fullmatch(r"-[ilquI]+|--login|--norc|--noprofile", a) for a in args):
+            raise Unclear("Codex does not check what is typed into an open shell; run each command by itself")
         if name == "patch" or command.second in ("apply", "am"):
             command.fed = fed + [t for t in (self.script(a, cwd) for a in args + taken if not a.startswith("-")) if t]
         if name in INTERPRETERS:
@@ -536,7 +546,7 @@ def runs(words, wanted):
     """Is this the command the lock names? Options before the subcommand do not hide it."""
     if not words or words[0] == UNKNOWN and len(wanted) < 2:
         return False
-    if words[0] != UNKNOWN and not fnmatch.fnmatchcase(os.path.basename(words[0]).lower(), wanted[0].lower()):
+    if words[0] != UNKNOWN and not like(os.path.basename(words[0]).lower(), wanted[0].lower()):
         return False
     args, rest = words[1:], [w for w in wanted[1:] if not w.startswith("-")]
     short = {c for a in args if re.fullmatch(r"-[A-Za-z]+", a) for c in a[1:]}
@@ -548,7 +558,7 @@ def runs(words, wanted):
     for arg in args:
         if not rest:
             break
-        if fnmatch.fnmatchcase(arg, rest[0]) or arg == UNKNOWN:
+        if like(arg, rest[0]) or arg == UNKNOWN:
             rest, after_option = rest[1:], False
         elif arg.startswith("-"):
             after_option = True
@@ -669,7 +679,7 @@ def reads(call, c, match):
     def keep(file):
         rest = os.path.relpath(file, os.path.realpath(call.root))
         return (hidden or "/." not in "/" + rest) and (
-            not only or any(fnmatch.fnmatch(os.path.basename(file), o.split("/")[-1]) for o in only))
+            not only or any(like(os.path.basename(file), o.split("/")[-1]) for o in only))
 
     fed_by_git = any(o.second == "ls-files" for o in call.commands())
     return any(call.reaches(p, match, where, deep, keep if deep else call.tracked if fed_by_git else None) for p in paths)
@@ -700,7 +710,7 @@ def search_breaks(call, rule):
     only = next((str(call.input[k]) for k in ("glob", "include_pattern", "include") if call.input.get(k)), "")
     names = re.sub(r"[{}]", "", only).split(",") if only else []
     return shows and call.reaches(where, rule["match"], None, True, lambda f: not names or any(
-        fnmatch.fnmatch(os.path.basename(f), n.split("/")[-1]) for n in names) or "{" in only and only.count(".") == 1 and
+        like(os.path.basename(f), n.split("/")[-1]) for n in names) or "{" in only and only.count(".") == 1 and
         os.path.splitext(f)[1][1:] in re.findall(r"\w+", only))
 
 
@@ -713,7 +723,7 @@ def breaks(call, rule):
     tool, kind = call.tool.lower(), rule["kind"]
     short = re.split(r"__|/", tool)[-1]
     if kind == "tool":
-        return fnmatch.fnmatchcase(tool, rule["match"].lower()) or fnmatch.fnmatchcase(tool_name(tool), tool_name(rule["match"]))
+        return like(tool, rule["match"].lower()) or like(tool_name(tool), tool_name(rule["match"]))
     known = READERS | SEARCHERS | LISTERS | WRITERS | QUIET
     if tool not in known and call.shell_text():
         try:

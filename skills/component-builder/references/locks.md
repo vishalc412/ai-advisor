@@ -32,7 +32,7 @@ Use two where the damage is serious. A lock never replaces number 2 for producti
 
 In an agent, a lock applies to that agent only (`--scope project` widens it). In a skill or instruction file it applies to **everyone's agents in this project, all the time**, because a hook cannot tell which skill is in use. Say this before you record it: the developer's own sessions will be stopped as well.
 
-Copilot and Gemini CLI do not tell a hook which agent is calling, so there an agent's lock also holds for everyone. Cursor, Windsurf and Pi get no lock from this builder; the rule stays an instruction.
+Copilot and Gemini CLI do not tell a hook which agent is calling, so there an agent's lock also holds for everyone. Cursor, Windsurf and Pi get no lock from this builder; the rule stays an instruction. In Codex, a lock does nothing until each teammate opens `/hooks` and trusts it, and Codex gives no warning. Have them ask for something forbidden once.
 
 ## The consequence check
 
