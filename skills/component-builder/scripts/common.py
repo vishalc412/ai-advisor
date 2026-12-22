@@ -1,0 +1,112 @@
+"""Shared helpers. Python 3.9+ standard library only."""
+import json
+import re
+import sys
+from pathlib import Path
+
+HOME = ".bob-builder"
+KINDS = ("skill", "agent", "instructions", "prompt", "hook", "mcp", "script", "nothing")
+BUILDABLE = ("skill", "agent", "instructions", "prompt")
+SOURCE_FILE = {"skill": "SKILL.md", "agent": "AGENT.md", "instructions": "INSTRUCTIONS.md", "prompt": "PROMPT.md"}
+NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+MARK = re.compile(r"[ \t]*<!--\s*([ED]\d+(?:\s*,\s*[ED]\d+)*)\s*-->")
+FENCE = re.compile(r"^\s*(```+|~~~+)")
+
+
+class Problem(Exception):
+    """An expected failure, shown to the caller without a traceback."""
+
+
+def valid_name(name):
+    if len(name) > 64 or not NAME.fullmatch(name):
+        raise Problem("name must be 1-64 lowercase letters, digits and single hyphens: %r" % name)
+    return name
+
+
+def workspace(root, name):
+    return Path(root) / HOME / valid_name(name)
+
+
+def load(root, name):
+    path = workspace(root, name) / "record.json"
+    if not path.is_file():
+        raise Problem("no record at %s; run record.py start first" % path)
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise Problem("%s is not valid JSON: %s" % (path, error))
+
+
+def save(root, record):
+    folder = workspace(root, record["name"])
+    folder.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(record, indent=2, ensure_ascii=False) + "\n"
+    (folder / "record.json").write_text(text, encoding="utf-8")
+
+
+def split_frontmatter(text):
+    """Return (fields, body). Reads flat YAML: plain, quoted and folded strings."""
+    if not text.startswith("---\n"):
+        return {}, text
+    end = text.find("\n---", 3)
+    if end < 0:
+        raise Problem("frontmatter is opened with --- but never closed")
+    fields, key = {}, None
+    for line in text[4:end].splitlines():
+        match = re.match(r"([A-Za-z][\w-]*):(?:\s+(.*)|$)", line)
+        if match:
+            key, value = match.group(1), (match.group(2) or "").strip()
+            fields[key] = "" if re.fullmatch(r"[>|][+-]?", value) else value
+        elif key and line.startswith((" ", "\t")):
+            fields[key] = (fields[key] + " " + line.strip()).strip()
+        elif line.strip() and not line.lstrip().startswith("#"):
+            raise Problem("cannot read frontmatter line: %r" % line)
+    for name, value in fields.items():
+        if len(value) > 1 and value[0] == value[-1] == '"':
+            try:
+                fields[name] = json.loads(value)
+            except ValueError:
+                raise Problem("frontmatter %s has a badly escaped quoted value" % name)
+        elif len(value) > 1 and value[0] == value[-1] == "'":
+            fields[name] = value[1:-1].replace("''", "'")
+    return fields, text[end + 4:].lstrip("\n")
+
+
+def lines_outside_code(text):
+    """Yield (number, line) for lines that are not inside a fenced code block."""
+    fence = None
+    for number, line in enumerate(text.splitlines(), 1):
+        match = FENCE.match(line)
+        if match:
+            token = match.group(1)
+            if fence is None:
+                fence = token
+            elif token[0] == fence[0] and len(token) >= len(fence):
+                fence = None
+            continue
+        if fence is None:
+            yield number, line
+
+
+def ids_in(text):
+    return {i.strip() for match in MARK.finditer(text) for i in match.group(1).split(",")}
+
+
+def strip_marks(text):
+    return MARK.sub("", text)
+
+
+def quoted(value):
+    """A JSON string is also a valid YAML and TOML basic string."""
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
+def run(main):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    try:
+        sys.exit(main() or 0)
+    except Problem as error:
+        print("STOP: %s" % error, file=sys.stderr)
+        sys.exit(2)

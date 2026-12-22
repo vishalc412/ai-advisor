@@ -1,0 +1,59 @@
+{
+  "checked": "2026-12-22",
+  "hosts": {
+    "claude": {
+      "label": "Claude Code",
+      "skills": ".claude/skills",
+      "agent": {"path": ".claude/agents/{name}.md", "format": "claude"},
+      "instructions": "AGENTS.md",
+      "note": "Claude Code reads AGENTS.md only when no CLAUDE.md is present; otherwise add the line @AGENTS.md to CLAUDE.md.",
+      "sources": ["https://code.claude.com/docs/en/skills.md", "https://code.claude.com/docs/en/sub-agents.md", "https://code.claude.com/docs/en/memory.md"]
+    },
+    "copilot": {
+      "label": "GitHub Copilot",
+      "skills": ".agents/skills",
+      "agent": {"path": ".github/agents/{name}.agent.md", "format": "copilot"},
+      "instructions": "AGENTS.md",
+      "sources": ["https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-agents-configuration.md", "https://raw.githubusercontent.com/microsoft/vscode/main/extensions/copilot/assets/prompts/skills/agent-customization/SKILL.md"]
+    },
+    "cursor": {
+      "label": "Cursor",
+      "skills": ".agents/skills",
+      "agent": {"path": ".cursor/agents/{name}.md", "format": "cursor"},
+      "instructions": "AGENTS.md",
+      "note": "Cursor's own documentation could not be opened when this was checked; the path comes from Microsoft APM and Cursor's plugin repository.",
+      "sources": ["https://raw.githubusercontent.com/microsoft/apm/main/docs/src/content/docs/reference/targets-matrix.md", "https://raw.githubusercontent.com/cursor/plugins/main/create-plugin/skills/create-plugin-scaffold/SKILL.md"]
+    },
+    "windsurf": {
+      "label": "Windsurf / Devin Desktop",
+      "skills": ".agents/skills",
+      "agent": null,
+      "instructions": "AGENTS.md",
+      "note": "Sources disagree about custom agent files here, so agents are written as a skill the user calls by name.",
+      "sources": ["https://raw.githubusercontent.com/microsoft/apm/main/docs/src/content/docs/reference/targets-matrix.md"]
+    },
+    "gemini": {
+      "label": "Gemini CLI",
+      "skills": ".agents/skills",
+      "agent": {"path": ".gemini/agents/{name}.md", "format": "gemini"},
+      "instructions": "AGENTS.md",
+      "note": "Gemini CLI reads GEMINI.md by default; list AGENTS.md under context.fileName in .gemini/settings.json.",
+      "sources": ["https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/core/subagents.md", "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/gemini-md.md"]
+    },
+    "codex": {
+      "label": "OpenAI Codex",
+      "skills": ".agents/skills",
+      "agent": {"path": ".codex/agents/{name}.toml", "format": "codex"},
+      "instructions": "AGENTS.md",
+      "sources": ["https://raw.githubusercontent.com/openai/codex/main/codex-rs/agent-roles/src/agent_role_config.rs", "https://raw.githubusercontent.com/microsoft/apm/main/docs/src/content/docs/reference/targets-matrix.md"]
+    },
+    "pi": {
+      "label": "Pi",
+      "skills": ".agents/skills",
+      "agent": null,
+      "instructions": "AGENTS.md",
+      "note": "Pi has no built-in custom agents, so agents are written as a skill the user calls by name.",
+      "sources": ["https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/docs/skills.md"]
+    }
+  }
+}

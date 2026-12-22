@@ -1,0 +1,12 @@
+{
+  "name": "knowledge-crib",
+  "owner": { "name": "Vishal Chawla" },
+  "description": "Tools from the Knowledge Crib family.",
+  "plugins": [
+    {
+      "name": "bob",
+      "source": "./",
+      "description": "Interviews you, recommends a skill, agent or something simpler, weighs every choice you make, and builds it for seven coding agents."
+    }
+  ]
+}
