@@ -4,7 +4,9 @@
 
 Tell AI Advisor what you need. It interviews you, tries the job without help first, builds only what the model got wrong, and turns every "must never" into a lock that it then tries to break. It writes for seven coding agents.
 
-**Guides:** [user guide](docs/user-guide.md) · [developer guide](docs/developer-guide.md) · [release notes](docs/release-notes.md)
+**Guides:** [user guide](docs/user-guide.md) · [developer guide](docs/developer-guide.md) · [release notes](docs/release-notes.md) · [demo](demo/README.md)
+
+**See it work in 15 seconds:** `python3 demo/run_demo.py` runs a whole, free demo on an invented company: an audit, locks for five coding agents, a skill, an agent, a comparison and a round of learning.
 
 ## What it does
 

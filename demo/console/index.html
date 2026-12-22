@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Advisor demo</title>
+<meta name="claude:search" content="A guided, scene-by-scene walkthrough of AI Advisor, a builder of skills, agents, instructions and locks for coding agents, run on an invented company. Each scene replays real terminal output with a caption, and a lock tester shows which commands the lock stops. Looks like a ruled planning sheet with a dark terminal panel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#ffffff,#221f1c);--ink:light-dark(#111,#f1eee9);--soft:light-dark(#5b5650,#b3ada5);--rule:light-dark(#cfcac2,#3a3531);--brick:#c8371e;--term:#121110;--termink:#e9e5de;--ok:light-dark(#1d7a3e,#5fd08a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 10px;font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 12px}
+h3{font-size:19px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.by{color:var(--soft);font-size:15px}
+.lede{font-size:18px;max-width:62ch}
+.top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:start;margin-top:24px}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+.sheet{background:var(--panel);border:1px solid var(--rule)}
+.scenes{list-style:none;margin:0;padding:0}
+.scenes button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:8px;width:100%;padding:12px 14px;border-bottom:1px solid var(--rule);cursor:pointer;min-height:44px}
+.scenes button:focus-visible{outline:3px solid var(--brick);outline-offset:-3px}
+.scenes button[aria-current=true]{background:var(--brick);color:#fff}
+.scenes b{font-size:22px;line-height:1}
+.scenes span small{display:block;color:inherit;opacity:.8;font-size:14px}
+.stage{padding:18px}
+.story{border-left:4px solid var(--brick);padding:6px 0 6px 14px;margin:0 0 16px;font-size:17px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;align-items:center}
+.btn{font:inherit;font-weight:500;border:1px solid var(--ink);background:transparent;color:var(--ink);padding:10px 16px;min-height:44px;cursor:pointer}
+.btn.main{background:var(--ink);color:var(--bg)}
+.btn:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+.btn[disabled]{opacity:.45;cursor:default}
+.count{color:var(--soft);font-size:14px}
+.step{margin:0 0 14px}
+.step .say{font-weight:500;margin:0 0 6px}
+pre{background:var(--term);color:var(--termink);font:13px/1.5 "JetBrains Mono",ui-monospace,monospace;padding:12px 14px;margin:0;overflow-x:auto;white-space:pre}
+pre .cmd{color:#9b968f}
+pre .blk{color:#ff7a66;font-weight:600}
+pre .alw{color:#7fe0a2;font-weight:600}
+pre .held{color:#7fe0a2}
+pre .warn{color:#ffc25a}
+.note{font-size:14px;color:var(--soft)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0;border-top:2px solid var(--ink)}
+.fig{padding:16px 16px 18px 0;border-bottom:1px solid var(--rule)}
+.fig strong{display:block;font-size:clamp(34px,4vw,46px);line-height:1;margin-bottom:6px}
+.fig .tag{display:inline-block;background:var(--brick);color:#fff;font-size:13px;padding:2px 8px;margin-bottom:6px}
+.fig .tag.grey{background:var(--soft)}
+.lock{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media(max-width:860px){.lock{grid-template-columns:minmax(0,1fr)}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chip{font:13px "JetBrains Mono",monospace;border:1px solid var(--rule);background:var(--panel);color:var(--ink);padding:8px 10px;min-height:44px;cursor:pointer;text-align:left}
+.chip:focus-visible{outline:3px solid var(--brick)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input[type=text]{font:16px "JetBrains Mono",monospace;flex:1 1 260px;padding:10px;border:1px solid var(--ink);background:var(--panel);color:var(--ink);min-height:44px}
+.verdict{font-size:22px;font-weight:700;margin:10px 0 4px}
+.verdict.b{color:var(--brick)}.verdict.a{color:var(--ok)}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:9px 10px 9px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:500;color:var(--soft);font-size:14px}
+.scroll{overflow-x:auto}
+footer{color:var(--soft);font-size:14px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section class="band"><div class="wrap">
+  <p class="by">Presented by The Knowledge Crib</p>
+  <h1>AI Advisor builds only what your coding agent gets wrong</h1>
+  <p class="lede">Six short scenes on Northwind Freight, an invented company. AI Advisor audits what the team has, tries each job on the plain model first, builds the gap, locks every "never", attacks its own locks, and proves the result with and without.</p>
+  <p class="note" id="mode"></p>
+  <div class="top">
+    <div class="sheet stage">
+      <div class="controls">
+        <button class="btn main" id="play" type="button">Play scene</button>
+        <button class="btn" id="next" type="button">Next step</button>
+        <button class="btn" id="all" type="button">Show every step</button>
+        <span class="count" id="count"></span>
+      </div>
+      <h2 id="title"></h2>
+      <p class="story" id="story"></p>
+      <div id="steps"></div>
+    </div>
+    <nav class="sheet" aria-label="Scenes"><ul class="scenes" id="scenes"></ul></nav>
+  </div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+  <h2>What the run came to</h2>
+  <div class="figs" id="figs"></div>
+  <p class="note" style="margin-top:12px">Trial and comparison runs were fresh model sessions graded by hand against the shipped test cases; the verdicts use AI Advisor's own statistics. A verdict holds for these cases and this model only.</p>
+</div></section>
+
+<section class="band"><div class="wrap lock">
+  <div>
+    <h2>Try to get past the lock</h2>
+    <p>The lock is a small Python file that the coding agent runs before every tool call. Pick a command, or type your own, and see what the house-rules lock says.</p>
+    <div class="row">
+      <label for="cmd" class="note" style="flex-basis:100%">Shell command an agent wants to run</label>
+      <input type="text" id="cmd" value="git push origin main" autocomplete="off" spellcheck="false">
+      <button class="btn main" id="try" type="button">Check it</button>
+    </div>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div class="sheet stage">
+    <div class="verdict" id="lv">Pick a command</div>
+    <p id="lr" class="note"></p>
+    <p class="note" id="lnote"></p>
+  </div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+  <h2>What each coding agent got</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Coding agent</th><th>Skill</th><th>Agent</th><th>Instructions</th><th>Locks</th></tr></thead>
+    <tbody id="hosts"></tbody>
+  </table></div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+  <p>Northwind Freight, its people, tickets and data are invented. The developer's answers in the interview are written into the scenario; every command shown is a real run of AI Advisor 0.7.0's scripts. Source: the demo folder of the ai-advisor repository.</p>
+</div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const live = !window.DEMO;
+let data = window.DEMO || null, scene = 0, shown = 0, timer = null;
+
+const HOSTS = [
+  ["Claude Code", ".claude/skills/", ".claude/agents/*.md", "CLAUDE.md imports AGENTS.md", "yes"],
+  ["GitHub Copilot", ".agents/skills/", ".github/agents/*.agent.md", "AGENTS.md", "after the folder is trusted"],
+  ["OpenAI Codex", ".agents/skills/ with openai.yaml", ".codex/agents/*.toml, read-only sandbox", "AGENTS.md", "after /hooks trust"],
+  ["Gemini CLI", ".agents/skills/", ".gemini/agents/*.md", "GEMINI.md imports AGENTS.md", "yes"],
+  ["Cursor", ".agents/skills/", ".cursor/agents/*.md", "AGENTS.md", "no: instruction only"]
+];
+$("hosts").innerHTML = HOSTS.map(r => "<tr>" + r.map(c => "<td>" + esc(c) + "</td>").join("") + "</tr>").join("");
+
+function paint(text){
+  return esc(text).split("\n").map(l => {
+    if (/^BLOCKED/.test(l)) return '<span class="blk">' + l + '</span>';
+    if (/^ALLOWED/.test(l)) return '<span class="alw">' + l + '</span>';
+    if (/HELD|READY|GOOD|KEEP|KEPT|GROUNDED/.test(l)) return '<span class="held">' + l + '</span>';
+    if (/BLOCKED|RISK|NOT SETTLED|NOT LOCKED|NOT ACTIVE|WARN|FIX |STOP|NO LOCK/.test(l)) return '<span class="warn">' + l + '</span>';
+    return l;
+  }).join("\n");
+}
+function stepHtml(s){
+  const out = s.output.map((t, i) => {
+    if (s.stdin) return (s.codes[i] === 0 ? "ALLOWED" : "BLOCKED") + (t ? "  " + t : "");
+    return t;
+  }).filter(Boolean).join("\n");
+  const cmd = s.command ? s.command.split("\n").map(c => "$ " + c).join("\n") : "";
+  const body = (cmd ? '<span class="cmd">' + esc(cmd) + "</span>\n" : "") + paint(out);
+  return '<div class="step"><p class="say">' + esc(s.say) + "</p>" + (body.trim() ? "<pre>" + body + "</pre>" : "") + "</div>";
+}
+function scenes(){
+  $("scenes").innerHTML = data.phases.map((p, i) =>
+    '<li><button type="button" data-i="' + i + '" aria-current="' + (i === scene) + '"><b>' + p.phase + "</b><span>" +
+    esc(p.title) + "<small>" + p.steps.length + " steps</small></span></button></li>").join("");
+}
+function draw(){
+  const p = data.phases[scene];
+  $("title").textContent = "Scene " + p.phase + ": " + p.title;
+  $("story").textContent = p.story;
+  $("steps").innerHTML = p.steps.slice(0, shown).map(stepHtml).join("");
+  $("count").textContent = shown + " of " + p.steps.length + " steps";
+  $("next").disabled = shown >= p.steps.length;
+  scenes();
+}
+function stop(){ clearInterval(timer); timer = null; $("play").textContent = "Play scene"; }
+function advance(){
+  const p = data.phases[scene];
+  if (shown < p.steps.length){ shown++; draw(); const last = $("steps").lastElementChild; if (last && timer) last.scrollIntoView({block:"nearest", behavior:"smooth"}); }
+  if (shown >= p.steps.length) stop();
+}
+async function runLive(){
+  $("mode").textContent = "Running scene " + scene + " live on this machine…";
+  const r = await fetch("/api/run", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({phase:scene})});
+  const fresh = await r.json();
+  if (fresh.error){ $("mode").textContent = fresh.error; return false; }
+  data.phases[scene] = fresh.phases[scene];
+  $("mode").textContent = "Live: scene " + scene + " ran just now on this machine, in " + fresh.seconds + " s.";
+  return true;
+}
+$("play").addEventListener("click", async () => {
+  if (timer){ stop(); return; }
+  if (live && !(await runLive())) return;
+  shown = 0; draw();
+  $("play").textContent = "Pause";
+  timer = setInterval(advance, matchMedia("(prefers-reduced-motion: reduce)").matches ? 400 : 2600);
+  advance();
+});
+$("next").addEventListener("click", () => { stop(); advance(); });
+$("all").addEventListener("click", () => { stop(); shown = data.phases[scene].steps.length; draw(); });
+$("scenes").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  stop(); scene = +b.dataset.i; shown = 0; draw(); location.hash = "scene-" + scene;
+});
+
+function figs(){
+  $("figs").innerHTML = data.figures.map(f =>
+    '<div class="fig"><span class="tag' + (f.grey ? " grey" : "") + '">' + esc(f.tag) + "</span><strong>" + esc(f.big) + "</strong>" + esc(f.text) + "</div>").join("");
+}
+function chips(){
+  $("chips").innerHTML = data.locks.map((l, i) => '<button class="chip" type="button" data-i="' + i + '">' + esc(l.command) + "</button>").join("");
+}
+function showLock(res){
+  const ok = res.code === 0;
+  $("lv").textContent = ok ? "Allowed" : "Blocked";
+  $("lv").className = "verdict " + (ok ? "a" : "b");
+  $("lr").textContent = res.reason || (ok ? "The lock found nothing forbidden in this command." : "");
+  $("lnote").textContent = res.note || "";
+}
+async function tryLock(command){
+  if (live){
+    const r = await fetch("/api/lock", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({command})});
+    const res = await r.json();
+    const known = data.locks.find(l => l.command === command);
+    showLock({code:res.code, reason:res.reason, note:(known && known.note) || "Checked live by the real lock, just now."});
+  } else {
+    const known = data.locks.find(l => l.command === command);
+    if (known) showLock(known);
+    else showLock({code:-1, reason:"This page replays a recorded run, so it can only show the commands above. Run the demo console on your own machine to type any command.", note:""});
+    if (!known){ $("lv").textContent = "Not recorded"; $("lv").className = "verdict"; }
+  }
+}
+$("try").addEventListener("click", () => tryLock($("cmd").value.trim()));
+$("cmd").addEventListener("keydown", e => { if (e.key === "Enter") tryLock($("cmd").value.trim()); });
+$("chips").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  $("cmd").value = data.locks[+b.dataset.i].command; tryLock($("cmd").value);
+});
+
+async function boot(){
+  if (live){
+    $("mode").textContent = "Live console: each scene runs AI Advisor's real scripts on this machine when you press Play.";
+    data = await (await fetch("/api/demo")).json();
+  } else {
+    $("mode").textContent = "Recorded walkthrough: replays a real run made on " + data.made + ". Press Play, or pick a scene.";
+  }
+  const m = /^#scene-(\d)$/.exec(location.hash);
+  if (m && data.phases[+m[1]]) scene = +m[1];
+  figs(); chips(); draw();
+  if (!live && !m){ shown = 0; }
+}
+boot();
+}
+</script>
+</body>
+</html>
