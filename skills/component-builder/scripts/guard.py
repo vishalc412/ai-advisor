@@ -563,8 +563,10 @@ class Shell:
         texts = []
         self.call.aliases.update(command.aliases)
         self.call.borrows |= command.borrows
-        if command.second and command.second not in OWN_GIT and (self.call.borrows or any(k.startswith("GIT_CONFIG") for k in self.values) or any(
-                re.search(r"(?:^|/)(?:\.gitconfig|\.?git/config)$", p) for p in self.made)):
+        if command.second and command.second not in OWN_GIT and (
+                self.call.borrows or any(re.match(r"GIT_CONFIG_(?:COUNT|KEY_|VALUE_|GLOBAL|SYSTEM$|PARAMETERS)", k) for k in self.values) or any(
+                    re.search(r"(?:^|/)(?:\.gitconfig|\.?git/config)$", p) for p in self.made) or any(
+                    re.search(r"\.gitconfig|\.git/config", w) for c in self.done if c.first not in SAFE | {"git"} for w in c.words[1:])):
             raise Unclear("it changes git's settings and then uses a word that they may define; write the git command in full")
         meant = self.call.alias(command.second, command.cwd) if command.second else ""
         if meant:

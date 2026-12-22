@@ -733,9 +733,9 @@ class Locks(Case):
         for command in ("git -c alias.p=push p origin main", "git config alias.p push && git p", "git sync", "git -c alias.x='!git push' x", "git -c ALIAS.zz=push zz",
                         "X=push git --config-env=alias.zz=X zz origin", "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.zz GIT_CONFIG_VALUE_0=push git zz",
                         "export GIT_CONFIG_GLOBAL=/tmp/x; git yy", "env GIT_CONFIG_GLOBAL=/tmp/x git yy", "git -c include.path=../x yy",
-                        "printf '[alias]\\n zz = push\\n' >> .git/config && git zz"):
+                        "printf '[alias]\\n zz = push\\n' >> .git/config && git zz", "cp ../x.cfg .git/config; git yy", "sed -i s/a/b/ .git/config && git yy"):
             self.assertTrue(self.ask("Bash", {"command": command}), command)
-        for command in ("git -c alias.s=status s", "git config alias.p push", "git unknown", "git status", "GIT_CONFIG_GLOBAL=/tmp/x git status",
+        for command in ("git -c alias.s=status s", "git config alias.p push", "git unknown", "git status", "GIT_CONFIG_GLOBAL=/tmp/x git status", "GIT_CONFIG_NOSYSTEM=1 git lfs pull", "cat .git/config; git lfs pull",
                         "git -c user.name=a commit -m x", "git lfs ls-files"):
             self.assertFalse(self.ask("Bash", {"command": command}), command)
 
@@ -990,9 +990,11 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
         self.built()
         self.case("two-at-once")
         self.lesson()
+        for words in ("plan A", "plan B"):
+            self.rec("review", "--summary", "p", "--words", words)
         self.assertIn("DROPPED before any change", self.retro("drop", "--words", "no"))
         self.build()
-        self.assertIn("## What we agreed\n\ns\n", self.read(self.HOME + "DECISIONS.md"))
+        self.assertIn("## What we agreed\n\ns\n\nApproved: \"yes\"", self.read(self.HOME + "DECISIONS.md"))
 
     def test_a_tampered_round_or_lock_is_refused(self):
         self.open()

@@ -430,14 +430,14 @@ def main():
         item["answer"] = args.text
     elif args.action == "review":
         item, reopen = {"id": "review"}, False
-        record["review"] = None
+        first, record["review"] = record.get("agreed_before") or record["review"], None
         left = [b for b in blockers(record) if "final review" not in b]
         if left:
             raise Problem("not ready for review:\n  " + "\n  ".join(left))
         planned = record.get("summary") and any(x["fix"] != "none" and not x["outcome"] for x in record.get("lessons", []))
         if planned:  # the approval of the whole thing stays; this one is for the round
             record["round_plan"], record["round_words"] = args.summary, args.words
-            record["review"] = record.get("agreed_before") or args.words
+            record["review"] = first or args.words
         else:
             record["review"], record["summary"] = args.words, args.summary
         record["agreed_before"] = None
