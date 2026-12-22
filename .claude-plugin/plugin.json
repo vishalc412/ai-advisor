@@ -1,6 +1,6 @@
 {
   "name": "crib-builder",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Interviews you, recommends a skill, agent instruction file or bundle, weighs every choice you make, then builds and tests it for seven coding agents.",
   "author": { "name": "Vishal Chawla" },
   "license": "MIT",

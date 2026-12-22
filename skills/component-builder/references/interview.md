@@ -23,6 +23,25 @@ If the agent has a question tool (`AskUserQuestion` in Claude Code, `request_use
 
 Every option says what it leads to. Word the question so that "yes" accepts your recommendation.
 
+## Short or long
+
+Let the gaps set the length, not a fixed number of questions. Before each round, check what you know for sure about these six:
+
+| Know | Enough when |
+|---|---|
+| Goal | you can say who gets what at the end |
+| Trigger | you can tell a request that should start it from one that should not |
+| Input | you know what it receives, and what to do when that is missing |
+| Output | you have seen an example, or agreed on one |
+| Limits | you know what it must never do, and what needs a yes first |
+| Proof | you know how they will judge that it worked |
+
+- **All six are clear from the request and the project:** ask nothing more, and go to the summary.
+- **One or two are open:** one short round.
+- **A rough idea, or a job that can do damage:** as many rounds as it takes. Say roughly how much is left, such as "Two things are still open."
+
+Stop when all six are clear and no answer would change the design. A guess that you fill in yourself does not make one clear.
+
 ## Facts are yours, decisions are theirs
 
 - Look up anything the repository, documentation or web can answer. Ask only what lives in the developer's head.

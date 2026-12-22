@@ -6,7 +6,7 @@ Part of the Knowledge Crib family.
 
 ## What it does
 
-1. **Interviews you first.** It asks for real examples, your own templates and sample data, and builds only after you approve a short summary of what you both agreed.
+1. **Interviews you first.** It asks for real examples, your own templates and sample data, and builds only after you approve a short summary of what you both agreed. A clear request gets a short interview, and a rough idea gets a longer one.
 2. **Recommends the right thing.** A skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle of several, or nothing at all. You can overrule it.
 3. **Evaluates every choice.** If you go against its recommendation, it shows what you gain, what could go wrong, how hard it is to undo, and a safer way to get what you want. You decide.
 4. **Designs agents in full.** Job, inputs, limits, report, model, effort, turn limit and connections. An agent gets only the access you agreed to.
@@ -33,7 +33,9 @@ It needs Python 3.9 or later, and nothing else.
 
 ## Use
 
-Ask in your own words:
+Call `/crib-builder:component-builder` in Claude Code and Crib greets you with a menu: create a skill, an agent or instructions, audit what you have, continue earlier work, or describe something else.
+
+Or skip the menu and ask in your own words:
 
 - "Create a skill that turns my notes into a deck on our template"
 - "I want an agent that checks API changes. I only have a rough idea."
