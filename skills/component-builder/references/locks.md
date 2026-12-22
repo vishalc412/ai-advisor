@@ -23,6 +23,7 @@ Use two where the damage is serious. A lock never replaces number 2 for producti
 | `tool` | a tool name: `mcp__github__merge*` |
 | `nothing` | leave it out, and say with `--outside` what the rule rests on instead |
 
+- Before the review, list the other ways to the same result and offer them together: `git push` also happens through `git send-pack`, `gh pr create` and `gh repo sync`. A lock added after the approval needs a new one.
 - `--outside` also records a hold of kind 2. Ask whether it exists; do not assume it.
 - Folders of build output, a short name such as `test`, or a wide pattern will stop normal work. Name the narrowest thing.
 - If there is nothing to forbid, save their words with `record.py no-locks`.

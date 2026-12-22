@@ -92,6 +92,8 @@ def cited(root, name):
 
 def status(record, used):
     """Judge only what the source relies on; an assumption that no rule uses any more does not count."""
+    if record["kind"] == "hook":
+        return "LOCKS ONLY: what held is in LOCKS.md. Try one forbidden request in a real session before relying on it"
     rejected = [e["id"] for e in record["evidence"] if e["result"] == "rejected" and used and e["id"] in used]
     if rejected:
         return "NEEDS REWORK: rules still rely on rejected assumptions %s" % ", ".join(rejected)
@@ -99,8 +101,9 @@ def status(record, used):
     if waiting:
         return "UNPROVEN: %d assumption(s) not tested in real use" % len(waiting)
     if any(e["type"] in ("example", "failure") or e["result"] == "confirmed" for e in record["evidence"]):
-        return "GROUNDED: based on real use, with no untested assumptions"
-    return "UNPROVEN: nothing in the record comes from real use yet"
+        return "GROUNDED: its rules rest on real examples or results. %s" % (
+            "The comparison is in DECISIONS.md" if record.get("verdict") else "Whether it helps has not been measured")
+    return "UNPROVEN: no rule rests on a real example or result yet"
 
 
 def cell(value):

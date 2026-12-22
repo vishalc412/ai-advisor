@@ -1,6 +1,6 @@
 ---
 name: component-builder
-description: "Use first for any request to build, write, fix or audit an agent, skill, CLAUDE.md, AGENTS.md or GEMINI.md, or for Crib AI Component Builder. Also when unsure which one fits. Interviews them, recommends the best fit (skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle or nothing), weighs each choice, then builds and tests it for Claude Code, Copilot, Cursor, Windsurf, Gemini CLI, Codex and Pi. Also use when they return with trial results for something built here."
+description: "Use first for any request to build, write, fix or audit an agent, skill, CLAUDE.md or AGENTS.md, to stop agents doing something (never push, never touch a file), or for Crib AI Component Builder. Also when unsure which one fits. Interviews them, recommends the best fit (skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle or nothing), weighs each choice, then builds and tests it for Claude Code, Copilot, Cursor, Windsurf, Gemini CLI, Codex and Pi. Also use when they return with trial results for something built here."
 license: MIT
 ---
 

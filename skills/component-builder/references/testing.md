@@ -72,5 +72,5 @@ Results come from real runs or from the developer. Never record a result you exp
 ## Status
 
 - **UNPROVEN**: some assumptions are untested, or nothing comes from real use yet. Fine for a trial; say so when sharing it.
-- **GROUNDED**: based on real use, with nothing left untested. This is about evidence; `KEEP` is about benefit.
+- **GROUNDED**: its rules rest on real examples or results, with nothing left untested. This says where the rules come from, not that they help; only the comparison shows that.
 - **NEEDS REWORK**: real use rejected something it relies on.
