@@ -23,14 +23,14 @@ You need Python 3.9 or later. The automatic trial and comparison also need Claud
 In your computer's terminal, not in a chat:
 
 ```
-claude plugin marketplace add vishalc412/crib-builder
+claude plugin marketplace add vishalc412/ai-advisor
 claude plugin install ai-advisor@ai-advisor
 ```
 
 Or type the same thing inside Claude Code, one line at a time:
 
 ```
-/plugin marketplace add vishalc412/crib-builder
+/plugin marketplace add vishalc412/ai-advisor
 /plugin install ai-advisor@ai-advisor
 ```
 
@@ -38,10 +38,10 @@ Then restart Claude Code. To check it, run `claude plugin list` and look for `ai
 
 ### Other coding agents
 
-Download [the repository](https://github.com/vishalc412/crib-builder) and copy its folder `skills/component-builder` into `.agents/skills/` in your project. If you have Node.js, this does the same:
+Download [the repository](https://github.com/vishalc412/ai-advisor) and copy its folder `skills/component-builder` into `.agents/skills/` in your project. If you have Node.js, this does the same:
 
 ```
-npx skills add vishalc412/crib-builder
+npx skills add vishalc412/ai-advisor
 ```
 
 ### Update or remove
@@ -265,4 +265,4 @@ For example, 3 cases x 3 runs x 2 = 18 agent runs, plus short calls to judge the
 | `a round of improvement is open` | Finish it first: tell AI Advisor to keep or drop the new version. |
 | `You have exceeded your monthly quota` | Your coding agent's plan is used up. Wait for it to reset, or use another agent. |
 
-Still stuck? Open an issue at <https://github.com/vishalc412/crib-builder/issues> with the message you saw. Remove anything private first.
+Still stuck? Open an issue at <https://github.com/vishalc412/ai-advisor/issues> with the message you saw. Remove anything private first.

@@ -11,7 +11,7 @@ This tool was called **Crib AI Component Builder** until 0.6.0, so updating to 0
 ```
 claude plugin uninstall crib-ai-component-builder@knowledge-crib
 claude plugin marketplace remove knowledge-crib
-claude plugin marketplace add vishalc412/crib-builder
+claude plugin marketplace add vishalc412/ai-advisor
 claude plugin install ai-advisor@ai-advisor
 ```
 
@@ -46,7 +46,7 @@ If the first line says that the plugin is not installed, go on with the next one
 
 ## 0.6.0: learn from use
 
-[Pull request 4](https://github.com/vishalc412/crib-builder/pull/4), started in `0e26a3a`.
+[Pull request 4](https://github.com/vishalc412/ai-advisor/pull/4), started in `0e26a3a`.
 
 **New**
 
@@ -65,13 +65,13 @@ If the first line says that the plugin is not installed, go on with the next one
 - `DECISIONS.md` is updated after almost every step, so it no longer lags behind.
 - Source files with Windows line ends can be read.
 
-**Added after the release,** with no change to the version number or the skill ([pull request 5](https://github.com/vishalc412/crib-builder/pull/5)): the live check prints the coding agent's own error, such as a used-up quota.
+**Added after the release,** with no change to the version number or the skill ([pull request 5](https://github.com/vishalc412/ai-advisor/pull/5)): the live check prints the coding agent's own error, such as a used-up quota.
 
 **Checked:** 100 tests on Python 3.9 and 3.13 and on macOS; three review passes by a second model. A larger set of ways around a lock, which is not part of this repository, found one that got through with an effect: the known gap `git stash`. With a real model, one change was dropped. Another was kept, but came out "not settled" when the round was repeated.
 
 ## 0.5.1: Copilot locks
 
-[Pull request 3](https://github.com/vishalc412/crib-builder/pull/3), `526961f`.
+[Pull request 3](https://github.com/vishalc412/ai-advisor/pull/3), `526961f`.
 
 **Fixed**
 
@@ -81,7 +81,7 @@ If the first line says that the plugin is not installed, go on with the next one
 
 ## 0.5.0: prove it first, and locks
 
-[Pull request 1](https://github.com/vishalc412/crib-builder/pull/1), started in `9b95f41`.
+[Pull request 1](https://github.com/vishalc412/ai-advisor/pull/1), started in `9b95f41`.
 
 **New**
 
@@ -104,7 +104,7 @@ If the first line says that the plugin is not installed, go on with the next one
 - A trial that lost runs to an outside error settles nothing.
 - Codex can no longer open an interactive shell while a lock is on, because it does not check what is typed there.
 
-**After the release** ([pull request 2](https://github.com/vishalc412/crib-builder/pull/2)): the live check says "NOT TESTED" when an agent could not run, instead of printing a pass.
+**After the release** ([pull request 2](https://github.com/vishalc412/ai-advisor/pull/2)): the live check says "NOT TESTED" when an agent could not run, instead of printing a pass.
 
 ## 0.4.0: new name
 
