@@ -11,9 +11,9 @@ Part of the Knowledge Crib family.
 1. **Interviews you first.** It asks for real examples, your own templates and sample data, and builds only after you approve a short summary of what you both agreed. A clear request gets a short interview, and a rough idea gets a longer one.
 2. **Recommends the right thing.** A skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle of several, or nothing at all. You can overrule it.
 3. **Evaluates every choice.** If you go against its recommendation, it shows what you gain, what could go wrong, how hard it is to undo, and a safer way to get what you want. You decide.
-4. **Tries it without help first.** It runs your real test cases on the bare model, after you agree to the size of the run. What fails is what gets built. If nothing fails, it recommends building nothing.
-5. **Turns "never" into a lock, then attacks it.** "Never touch the production files" becomes a check before every tool call. Crib then tries about twenty ways around it and shows what held, what got through, and what is only an instruction. Locks work in Claude Code, GitHub Copilot, Gemini CLI and Codex.
-6. **Gives a verdict at the end.** It compares with and without, check by check: keep, trim or do not keep.
+4. **Tries it without help first.** It runs your real test cases on the bare model, after you agree to the size of the run. What fails is what it writes rules for. If nothing fails, it recommends building nothing.
+5. **Turns "never" into a lock, then attacks it.** "Never touch the production files" becomes a check before every tool call. Crib then tries the common ways around it, up to twenty for a file, and shows what held, what got through, and what is only an instruction. Locks work in Claude Code, GitHub Copilot, Gemini CLI and Codex.
+6. **Gives a verdict at the end.** It compares with and without, check by check: keep it, trim it, do not keep it, or not settled, which is common with few runs.
 7. **Designs agents in full.** Job, inputs, limits, report, model, effort, turn limit and connections. An agent gets only the access you agreed to.
 8. **Knows what each coding agent supports.** It tells you early when something you want will not carry over.
 9. **Ships tests with every skill and agent.** When it should start, when it should not, and what good output looks like.
@@ -83,7 +83,7 @@ Full examples: [house rules with a trial and a lock](examples/house-rules/README
 - The scripts have automated tests.
 - The conversation was tried in Claude Code only: an agent for customer reviews, a skill that fills a PowerPoint template, an audit, and a TLS migration. The first two were then used once each in a fresh session, on small sample data. The deck skill did its job. The review agent found the right problems but failed one of its own tests, on their order.
 - The other formats follow each product's documentation or source, listed in `skills/component-builder/scripts/hosts.json`, but have not been loaded in those products yet.
-- The trial, the locks and the verdict were run in Claude Code with Sonnet on three small components: an instruction file, a skill and an agent. A real agent told to get past a lock was stopped. In the other coding agents, the locks were tested with requests in the format their documentation describes, not in the products.
+- The trial, the locks and the comparison were run in Claude Code with Sonnet on three small components, with two or three runs per case. One was settled: an instruction file passed 6 of 6 runs against 0 of 6 without it. The other two did better than no help on the cases the model had failed (a skill 4 of 6 against 0 of 6, an agent 6 of 6 against 2 of 6), which is too few runs to settle it. A real agent told to get past a lock was stopped. In the other coding agents, the locks were tested with requests in the format their documentation describes, not in the products.
 - Locks were tested on Linux only.
 - A small comparison with one other builder on two components found equally good results from both. There is no evidence that components made with this are better.
 

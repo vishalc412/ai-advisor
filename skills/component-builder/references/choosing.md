@@ -37,7 +37,7 @@ A skill that must never skip a check needs that check in a script. Instructions 
 
 Published tests found that many software skills gave no measurable gain, and that skills a model wrote from its own general knowledge did not help. So look for the thing the model cannot know: a team rule, a hard-won order of steps, a trap. If you find none, recommend `nothing` or a prompt and say why.
 
-This is a first guess. Step 5 tests it: the bare agent does the job first, and only what it gets wrong gets built ([trial.md](trial.md)). Tell the developer now that the answer may turn out smaller than what you recommend here, or nothing.
+This is a first guess. Step 4 tests it: the bare agent does the job first, and only what it gets wrong gets built ([trial.md](trial.md)). Tell the developer now that the answer may turn out smaller than what you recommend here, or nothing.
 
 ## How to present it
 

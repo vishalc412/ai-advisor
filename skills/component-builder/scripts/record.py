@@ -4,6 +4,7 @@
 The gate fails until every choice has been evaluated and every override confirmed by the user.
 """
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -38,19 +39,32 @@ def already_good(record):
     return bool(trial) and not trial["wrong"]
 
 
+def agent_names(record):
+    """The agents a lock can belong to."""
+    if record["kind"] == "bundle":
+        return [p["name"] for p in record.get("parts", []) if p["kind"] == "agent"]
+    return [record["name"]] if record["kind"] == "agent" else []
+
+
 def early_blockers(record):
     """The two questions that decide whether to build at all, and what must be impossible."""
-    out = []
+    out = ["%s belongs to %s, which is no longer an agent here, so it would hold for nobody: record it again with "
+           "'lock --replaces %s'" % (k["id"], k["scope"], k["id"]) for k in record.get("locks", [])
+           if k["scope"] and k["scope"] not in agent_names(record)]
     if record["kind"] in SHAPES_BEHAVIOUR:
+        if record.get("schema", 1) < 2 and not (record.get("trial") or record.get("no_trial")):
+            out.append("this record comes from an earlier version, which did not ask the next two questions; "
+                       "ask the developer now, and do not answer for them")
         if not record.get("trial") and not record.get("no_trial"):
             out.append("not tried without help yet: write the test cases, then offer 'prove.py %s --before'; "
                        "if they decline, save their words with 'no-trial'" % record["name"])
         if not record.get("locks") and not record.get("no_locks"):
             out.append("limits are not settled: record each 'must never' with 'lock', "
                        "or save their words with 'no-locks' if there is none")
-        if already_good(record) and not any(d["topic"].strip().casefold() == WORTH for d in record["decisions"]):
-            out.append("the model did this well without help, so recommend not building it, and record their choice "
-                       "with decide --topic \"%s\"" % WORTH)
+        if already_good(record) and not any(
+                d["topic"].strip().casefold() == WORTH and (d["check"] or overridden(d)) for d in record["decisions"]):
+            out.append("the model did this well without help, so recommend not building it. If they agree, change what to build to "
+                       "'nothing'. If they still want it, record that with decide --topic \"%s\" --recommended no --chosen yes" % WORTH)
     return out
 
 
@@ -229,8 +243,7 @@ def new_lock(record, args):
             raise Problem("%r would lock the whole project or something outside it; name the files" % item)
         if args.blocks in ("run", "tool") and not item.split()[0].strip("*"):
             raise Problem("%r would block everything; name the command or tool" % item)
-    agents = [record["name"]] if record["kind"] == "agent" else [
-        p["name"] for p in record.get("parts", []) if p["kind"] == "agent"] if record["kind"] == "bundle" else []
+    agents = agent_names(record)
     scope = {"project": "", "": agents[0] if record["kind"] == "agent" else ""}.get(args.scope, args.scope)
     if scope and scope not in agents:
         raise Problem("--scope must be project%s" % "".join(", or " + a for a in agents))
@@ -246,7 +259,7 @@ def main():
         folder = workspace(args.root, valid_name(args.name))
         if (folder / "record.json").exists():
             raise Problem("%s already exists; continue it, or choose another name" % folder)
-        save(args.root, {"schema": 1, "name": args.name, "goal": args.goal, "kind": None, "evidence": [],
+        save(args.root, {"schema": 2, "name": args.name, "goal": args.goal, "kind": None, "evidence": [],
                          "decisions": [], "questions": [], "review": None})
         print("started %s" % folder)
         return 0
@@ -262,6 +275,13 @@ def main():
         (workspace(args.root, args.name) / "DECISIONS.md").write_text(text, encoding="utf-8")
         print(text)
         return 0
+
+    if args.action in ("evidence", "lock"):  # these texts end up in files whose readers never see the record
+        text = args.text if args.action == "evidence" else args.rule
+        code = re.search(r"\b[EDL]\d+\b", re.sub(r"`[^`]*`", "", text))
+        if code and code.group() in {i["id"] for k in ("evidence", "decisions", "locks") for i in record.get(k, [])}:
+            raise Problem("say what %s means instead of its code, because readers of the finished file never see the record "
+                          "(put it in `backticks` if it is a real name)" % code.group())
 
     reopen = True  # anything that changes the plan withdraws the user's earlier approval
     if args.action == "evidence":

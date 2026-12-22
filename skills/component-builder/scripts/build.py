@@ -24,9 +24,10 @@ SETTINGS = ("access", "model", "budget", "limits")  # choices that live in the f
 CASE_TAGS = {"should-trigger": "a request that should start it", "should-not-trigger": "a similar request that should not",
              "output": "a check on the quality of the result"}
 ITEM = re.compile(r"(?:\d+[.)]|[-*+])\s")
-FILLS = re.compile(r"\b(?:up to|at most|maximum of|no more than) (?:\d+|three|four|five|six|seven|ten) (?:\w+ )?"
-                   r"(?:findings?|points?|items?|issues?|problems?|suggestions?|risks?|comments?)\b", re.I)
-EASED = re.compile(r"\b(?:fewer|only|none|zero|nothing|never pad)\b", re.I)
+FILLS = re.compile(r"\b(?:up to|at most|at least|exactly|maximum of|no more than|top|between \w+ and) "
+                   r"(?:\d+|two|three|four|five|six|seven|eight|nine|ten|twelve) (?:[\w-]+ ){0,2}"
+                   r"(?:findings?|points?|items?|issues?|problems?|suggestions?|risks?|comments?|recommendations?)\b", re.I)
+EASED = re.compile(r"\b(?:fewer|none|zero|nothing|(?:not|never) pad)\b", re.I)
 HEADING = re.compile(r"(#{1,6})\s")
 
 
@@ -106,9 +107,10 @@ def read_source(source, kind, record):
             errors += trace(path, text, record)
             used |= ids_in(text)
             clean = strip_marks(text)
-            if codes(clean, record):
-                warnings.append("%s: mentions %s; if that is a code from the record, say what it means instead" % (
-                    path, ", ".join(codes(clean, record))))
+            left = codes("\n".join(re.sub(r"`[^`]*`", "", line) for _, line in lines_outside_code(clean)), record)
+            if left:
+                errors.append("%s: mentions %s, a code its reader never sees; say what it means, or put it in `backticks` if "
+                              "it is a real name" % (path, ", ".join(left)))
             warnings += ["%s:%d: an \"up to N\" limit tends to get filled; say what qualifies, and that fewer is fine" % (path, n)
                          for n, line in lines_outside_code(clean) if FILLS.search(line) and not EASED.search(line)]
             files[path] = clean.encode("utf-8")
@@ -161,9 +163,10 @@ def render_agent(name, files, warning, hosts, record, bundle):
     if not agreed or agreed[-1]["chosen"].split()[0].strip(",:;.").casefold() != fields["access"]:
         errors.append('AGENT.md: access is %s, but the developer never agreed to that; review it with them and record a '
                       'decision with --topic "%s" --chosen %s' % (fields["access"], topic, fields["access"]))
-    if fields.get("model") == "strongest" and not any(
-            d["topic"].strip().casefold().startswith("model") for d in record["decisions"]):
-        warnings.append("AGENT.md: strongest is the most expensive model; start with balanced, and record a decision with "
+    costly = [v for k, v in fields.items() if k == "model" and v == "strongest" or k == "model-claude" and re.search("opus|fable", v, re.I)]
+    if costly and not any(d["topic"].strip().casefold().startswith("model") and
+                          d["chosen"].strip().casefold() in [c.casefold() for c in costly] for d in record["decisions"]):
+        warnings.append("AGENT.md: %s is" % costly[0] + " the most expensive model; start with balanced, and record a decision with "
                         "--topic model once a trial shows that balanced misses something")
     if "max-turns" not in fields:
         warnings.append("AGENT.md: no max-turns, so nothing stops a run that goes wrong")
@@ -200,6 +203,8 @@ def test_sheet(folder, name):
         fields, prompt = split_frontmatter((case / "prompt.md").read_text(encoding="utf-8"))
         out += ["## %s" % case.name, "", "Checks: %s" % (", ".join(as_list(fields.get("tags", ""))) or "untagged"), "",
                 "> " + prompt.strip().replace("\n", "\n> "), ""]
+        if (case / "fixtures").is_dir():
+            out += ["First copy the files in `evals/%s/fixtures/` into an empty project." % case.name, ""]
         for grader in sorted((case / "graders").glob("*.md")):
             fields, claim = split_frontmatter(grader.read_text(encoding="utf-8"))
             if fields.get("type") == "tool_used":
@@ -278,6 +283,9 @@ def prepare(root, name, hosts):
     for part in parts:
         this, kind = part["name"], part["kind"]
         if kind == "hook" and locks.rules(record):
+            if bundle:
+                result["notes"].append("%s (hook): the locks are built; anything else it should do is made by hand, following "
+                                       "references/other-things.md" % this)
             continue
         if kind not in BUILDABLE:
             result["notes"].append("%s (%s): make this part by hand, following references/other-things.md" % (this, kind))

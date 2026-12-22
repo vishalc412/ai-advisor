@@ -7,6 +7,7 @@ developer's own model quota.
 import argparse
 import json
 import math
+import re
 import shlex
 import shutil
 import subprocess
@@ -42,35 +43,69 @@ def verdict(with_pass, with_total, without_pass, without_total):
     return ("HELPED" if with_pass / with_total > without_pass / without_total else "HURT"), p
 
 
-def tally(result, threshold=0.999):
-    """Count clean runs per arm; runs that ended in an error are reported, not counted."""
-    counts = {"with": [0, 0], "without": [0, 0]}
-    broken = 0
+def start_checks(case):
+    """Names of the checks that ask whether the component started; without it they can never pass."""
+    return {g["name"] for g in case.get("graders", []) if g.get("config", {}).get("tool") in ("Skill", "Agent")}
+
+
+def outcomes(result, arm):
+    """Yield (case, passed, checks) per run. A run that ended in an outside error has passed None: it says nothing.
+
+    Running out of turns or time is a failure. Leaving those runs out would flatter whatever is slow.
+    """
     for case in result.get("cases", []):
-        for arm, count in counts.items():
-            for one in case.get("arms", {}).get(arm) or []:
-                if one.get("error") or one.get("aborted") or one.get("skippedPaidGraders") or one.get("score") is None:
-                    broken += 1
-                    continue
+        starts = start_checks(case)
+        for one in case.get("arms", {}).get(arm) or []:
+            error = str(one.get("error") or "")
+            late = bool(re.search(r"max.?turns|timed out", error))
+            found = {g["name"]: bool(g["passed"]) for g in one.get("graders", [])
+                     if g["name"] not in starts and not g.get("withOnly") and g.get("scored", True)}
+            if error and not late or one.get("skippedPaidGraders"):
+                yield case["name"], None, {}
+            elif found or late:
+                yield case["name"], bool(found) and all(found.values()) and not late and not one.get("aborted"), found
+
+
+def tally(result, only=None):
+    """Passed and clean runs per arm, and how many runs ended in an outside error."""
+    counts, broken = {"with": [0, 0], "without": [0, 0]}, 0
+    for arm, count in counts.items():
+        for case, passed, _ in outcomes(result, arm):
+            if passed is None:
+                broken += 1
+            elif only is None or case in only:
                 count[1] += 1
-                count[0] += one["score"] >= threshold
+                count[0] += passed
     return counts, broken
 
 
 def checks(result, arm):
-    """Passes and clean runs per check, leaving out checks that only ask whether the component started."""
+    """Passes and clean runs per check."""
     out = {}
-    for case in result.get("cases", []):
-        starts = {g["name"] for g in case.get("graders", []) if g.get("config", {}).get("tool") in ("Skill", "Agent")}
-        for one in case.get("arms", {}).get(arm) or []:
-            if one.get("error") or one.get("aborted") or one.get("skippedPaidGraders"):
-                continue
-            for grader in one.get("graders", []):
-                if grader["name"] not in starts and not grader.get("withOnly") and grader.get("scored", True):
-                    count = out.setdefault("%s / %s" % (case["name"], grader["name"]), [0, 0])
-                    count[0] += bool(grader["passed"])
-                    count[1] += 1
+    for case, _, found in outcomes(result, arm):
+        for name, passed in found.items():
+            count = out.setdefault("%s / %s" % (case, name), [0, 0])
+            count[0] += passed
+            count[1] += 1
     return out
+
+
+def starting(result):
+    """How often it started when it should, and stayed out when it should."""
+    lines, wrong = [], 0
+    for case in result.get("cases", []):
+        for grader in (g for g in case.get("graders", []) if g["name"] in start_checks(case)):
+            quiet = grader["config"].get("max") == 0
+            got = [g["passed"] for one in case.get("arms", {}).get("with") or [] if not one.get("error")
+                   for g in one.get("graders", []) if g["name"] == grader["name"]]
+            wrong += quiet and not all(got)
+            lines.append("  %-45s %s in %d of %d" % (case["name"], "stayed out" if quiet else "started", sum(map(bool, got)), len(got)))
+    return lines, wrong
+
+
+def enough(cases):
+    """The fewest runs per case with which a perfect result could count as proof."""
+    return next(n for n in range(3, 51) if verdict(cases * n, cases * n, 0, cases * n)[0] == "HELPED")
 
 
 def stage_files(case):
@@ -91,6 +126,9 @@ def copy_cases(root, name, target, before):
     """Copy the cases, and return (folders, whether any has sample files, whether any has its own setup script)."""
     cases = workspace(root, name) / "evals"
     found = sorted(p for p in cases.glob("*") if (p / "prompt.md").is_file()) if cases.is_dir() else []
+    odd = [p.parent.name for p in cases.glob("*/case.yaml") if not (p.parent / "prompt.md").is_file()]
+    if odd:
+        raise Problem("evals/%s has no prompt.md; move its request out of case.yaml, so that it is counted" % odd[0])
     if not found:
         raise Problem("no cases in %s; write them first (references/testing.md)" % cases)
     shutil.copytree(cases, target / "evals", ignore=shutil.ignore_patterns("results"), symlinks=True)
@@ -127,6 +165,8 @@ def assemble(root, name, target):
         raise Problem("fix the free checks first:\n  " + "\n  ".join(done["errors"]))
     for path, data in done["out"].items():
         if path.startswith((".claude/skills/", ".claude/agents/")):
+            if path.startswith(".claude/agents/"):  # both sides on one model, so that only the instructions differ
+                data = re.sub(rb"(?m)^model: .*$", b"model: inherit", data, count=1)
             put(target, path.replace(".claude/", "", 1), data)
     hooks = {}
     texts = [f[SOURCE_FILE["instructions"]].decode("utf-8") for f in done["texts"].values() if SOURCE_FILE["instructions"] in f]
@@ -157,28 +197,42 @@ def execute(args, target, scaffold):
     if not output.is_file():
         raise Problem("the eval runner stopped with exit code %d and no result" % done.returncode)
     shutil.copy(output, folder / (word + ".json"))
+    ignore = folder / ".gitignore"  # these hold whole conversations and copies of the sample files
+    if not ignore.exists():
+        ignore.write_text("before.*\nproof.*\n", encoding="utf-8")
     return json.loads(output.read_text(encoding="utf-8"))
 
 
-def gap(args, result, record):
+def gap(args, result, record, cases):
     """What the model gets wrong by itself is what is worth building."""
-    found = checks(result, "with")
-    if result.get("partial") or not found:
-        raise Problem("the trial did not finish, so it settles nothing: %s" % (result.get("partialReason") or "every run failed"))
+    found, runs = checks(result, "with"), list(outcomes(result, "with"))
+    lost = sorted({c for c in cases if not any(name == c and passed is not None for name, passed, _ in runs)})
+    if result.get("partial") or lost or not found:
+        raise Problem("the trial did not finish, so it settles nothing: %s" % (
+            result.get("partialReason") or "every run failed for %s" % ", ".join(lost or cases)))
     wrong = ["%s (failed %d of %d)" % (k, t - p, t) for k, (p, t) in found.items() if p < t]
     right = [k for k, (p, t) in found.items() if p == t]
     print("\nWITHOUT HELP, the model")
     print("\n".join(["  got wrong:    %s" % w for w in wrong] + ["  already does: %s" % r for r in right]))
+    broken = sum(passed is None for _, passed, _ in runs)
+    if broken:
+        print("%d run(s) ended in an outside error and were not counted" % broken)
+    fewest = min(t for _, t in found.values())
+    if not wrong and fewest < 3:
+        print("TOO FEW RUNS to say it needs no help. Nothing was recorded; use at least 3 runs per case.")
+        return 0
     record["trial"] = {"by": "script", "wrong": "; ".join(wrong), "right": "; ".join(right),
+                       "cases": sorted({name for name, passed, _ in runs if passed is False}),
                        "source": "%d run(s) per case with %s, details in before.html" % (args.runs, args.model or "the default model")}
     record["review"], record["verdict"] = None, None
     save(args.root, record)
     if wrong:
         print("BUILD ONLY THIS: write rules for what it got wrong, and nothing for what it already does.")
+        if fewest < 3:
+            print("One or two runs can be luck. Treat this as a hint.")
     else:
-        print("NOTHING TO FIX: recommend not building it, or write a harder case if these miss the real trouble.")
-    if args.runs < 3:
-        print("One or two runs can be luck. Treat this as a hint.")
+        print("NOTHING TO FIX in %d runs of each case: recommend not building it, or write a harder case. A mistake it makes "
+              "only now and then could still be missed." % fewest)
     return 0
 
 
@@ -187,11 +241,45 @@ def judge(word, before, after):
     idle = [k for k, (p, t) in before.items() if p == t and after.get(k, [0, 1])[0] == after.get(k, [0, 1])[1]]
     if word == "HURT":
         return "DO NOT KEEP: it did worse than no help.", idle
-    if before and len(idle) == len(before):
+    if before and all(p == t for p, t in before.values()) and min(t for _, t in before.values()) >= 3:
         return "DO NOT KEEP: the model passed every check without it. Write a harder case if these miss the real trouble.", idle
     if word == "HELPED":
         return "KEEP: it does what the model alone does not.", idle
-    return "NOT SETTLED: these runs do not show that it helps or that it does nothing. Add cases or runs.", idle
+    return "NOT SETTLED: too little to call it a gain or a waste. The checks above show where it differed.", idle
+
+
+def compare(args, result, record, cases):
+    known = set((record.get("trial") or {}).get("cases", [])) & set(cases)
+    counts, broken = tally(result, known or None)
+    word, chance = verdict(*counts["with"], *counts["without"])
+    whole, _ = tally(result)
+    if verdict(*whole["with"], *whole["without"])[0] == "HURT":
+        word = "HURT"
+    after, before = checks(result, "with"), checks(result, "without")
+    print("\nCHECK BY CHECK")
+    for name in sorted(set(after) | set(before)):
+        print("  %-45s with %d of %d, without %d of %d" % (name, *after.get(name, (0, 0)), *before.get(name, (0, 0))))
+    lines, wrong = starting(result)
+    print("\n".join(["STARTING"] + lines) if lines else "No case checks when it starts.")
+    print("\n%s: with it %d of %d runs passed, without it %d of %d (p = %.3f; details in proof.html)" % (
+        "The cases the model got wrong in the trial" if known else "All cases", *counts["with"], *counts["without"], chance))
+    if broken:
+        print("%d run(s) ended in an outside error and were not counted" % broken)
+    advice, idle = judge(word, before, after)
+    if result.get("partial"):
+        advice, idle = "NOT SETTLED: the runs did not finish: %s" % result.get("partialReason"), []
+    if wrong:
+        advice += " It also started when it should not; fix its description first."
+    print(advice)
+    if idle and advice.startswith("KEEP"):
+        print("TRIM: the model passes these without it, so a rule that is only there for one of them can go:")
+        print("\n".join("  " + name for name in idle))
+    if advice.startswith("NOT SETTLED") and args.runs < enough(len(known or cases)):
+        print("%d runs per case is the fewest that could settle it." % enough(len(known or cases)))
+    record["verdict"] = "%s With it %d of %d runs passed, without it %d of %d (%s)." % (
+        advice, *counts["with"], *counts["without"], args.model or "default model")
+    save(args.root, record)
+    return 0
 
 
 def main():
@@ -199,21 +287,28 @@ def main():
     p.add_argument("name")
     p.add_argument("--root", default=".")
     p.add_argument("--before", action="store_true", help="try the cases without help, before anything is built")
-    p.add_argument("--runs", type=int, default=3, help="runs per case (default 3)")
+    p.add_argument("--runs", type=int, help="runs per case (default 3, or as many as a result needs to count)")
     p.add_argument("--model")
     p.add_argument("--allow-tools", help="comma list the cases need beyond reading, for example Write,Edit,Bash")
     p.add_argument("--scaffold", action="store_true", help="also run setup scripts named in a case.yaml; read them first")
     p.add_argument("--yes", action="store_true", help="the user has seen the size of the run and agreed")
     args = p.parse_args()
-    if not 1 <= args.runs <= 50:
+    if args.runs is not None and not 1 <= args.runs <= 50:
         raise Problem("--runs must be 1-50")
     with tempfile.TemporaryDirectory() as temporary:
         target = Path(temporary) / args.name
         put(target, ".claude-plugin/plugin.json", json.dumps({"name": args.name, "version": "0.0.0", "description": "Proof run"}))
         record = load(args.root, args.name) if args.before else assemble(args.root, args.name, target)
         cases, staged, own = copy_cases(args.root, args.name, target, args.before)
+        known = {c.name for c in cases} & set((record.get("trial") or {}).get("cases", []))
+        least = enough(len(known or cases))
+        args.runs = args.runs or (3 if args.before else least)
         if own and not args.scaffold:
             print("NOTE  a case.yaml may name a setup script; it only runs with --scaffold")
+        if staged:
+            print("NOTE  sample files from fixtures/ are copied into each run's empty folder")
+        if not args.before and args.runs < least:
+            print("NOTE  with fewer than %d runs per case, even a perfect result cannot settle whether it helps" % least)
         graders = sum(1 for c in cases for g in c.glob("graders/*.md") if "type: llm" in g.read_text(encoding="utf-8"))
         arms = 1 if args.before else 2
         print("%d case(s) x %d run(s)%s = %d agent runs, plus up to %d short judge calls" % (
@@ -225,31 +320,7 @@ def main():
         if own and staged and not args.scaffold:
             raise Problem("some cases have fixtures/ and others their own case.yaml; read the setup scripts, then add --scaffold")
         result = execute(args, target, staged or args.scaffold)
-    if args.before:
-        return gap(args, result, record)
-    counts, broken = tally(result)
-    word, chance = verdict(*counts["with"], *counts["without"])
-    print("\nwith: %d of %d runs passed    without: %d of %d" % (*counts["with"], *counts["without"]))
-    if broken:
-        print("%d run(s) ended in an error and were not counted" % broken)
-    if result.get("partial"):
-        print("The suite did not finish: %s" % result.get("partialReason"))
-        word = "INCONCLUSIVE"
-    print("%s (p = %.3f; details in proof.html)" % (word, chance))
-    after, before = checks(result, "with"), checks(result, "without")
-    for name in sorted(set(after) | set(before)):
-        print("  %-45s with %d of %d, without %d of %d" % (name, *after.get(name, (0, 0)), *before.get(name, (0, 0))))
-    advice, idle = judge(word, before, after)
-    if result.get("partial"):
-        advice, idle = "NOT SETTLED: the runs did not finish.", []
-    print(advice)
-    if idle and word == "HELPED":
-        print("TRIM: the model passes these without it, so a rule that is only there for one of them can go:")
-        print("\n".join("  " + name for name in idle))
-    record["verdict"] = "%s With it %d of %d runs passed, without it %d of %d (%s)." % (
-        advice, *counts["with"], *counts["without"], args.model or "default model")
-    save(args.root, record)
-    return 0
+    return (gap if args.before else compare)(args, result, record, [c.name for c in cases])
 
 
 if __name__ == "__main__":

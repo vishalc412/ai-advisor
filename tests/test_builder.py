@@ -378,14 +378,14 @@ class Components(Case):
 class Trial(Case):
     """The paid runner is replaced by a stand-in that answers from a file, so these tests cost nothing."""
 
-    def runner(self, **score):
-        """score maps an arm to the check results of its runs."""
+    def runner(self, errors=None, configs=None, **score):
+        """score maps an arm to the results of its runs; errors maps a case to the error its runs end in."""
         tools = self.root / "bin"
         tools.mkdir(exist_ok=True)
         fake = tools / "claude"
         fake.write_text("""#!%s
 import json, pathlib, subprocess, sys, tempfile
-a, score = sys.argv[1:], %r
+a, score, errors, configs = sys.argv[1:], %r, %r, %r
 target = pathlib.Path(a[2])
 seen = {"args": a, "files": sorted(p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()), "staged": {}}
 cases = []
@@ -395,12 +395,12 @@ for case in sorted((target / "evals").iterdir()):
             subprocess.run(["bash", str(case / "crib-fixtures.sh")], cwd=t, check=True)
             seen["staged"][case.name] = sorted(p.relative_to(t).as_posix() for p in pathlib.Path(t).rglob("*") if p.is_file())
     graders = [g.stem for g in sorted((case / "graders").glob("*.md"))]
-    cases.append({"name": case.name, "graders": [{"name": g, "config": {}} for g in graders], "arms": {
-        arm: [{"score": int(ok), "error": None, "graders": [{"name": g, "passed": ok} for g in graders]} for ok in runs]
+    cases.append({"name": case.name, "graders": [{"name": g, "config": configs.get(g, {})} for g in graders], "arms": {
+        arm: [{"score": int(ok), "error": errors.get(case.name) if arm == "with" else None, "graders": [{"name": g, "passed": ok} for g in graders]} for ok in runs]
         for arm, runs in score.items()}})
 pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "partial": False}))
 pathlib.Path(%r).write_text(json.dumps(seen))
-""" % (sys.executable, score, str(self.root / "seen.json")), encoding="utf-8")
+""" % (sys.executable, score, errors or {}, configs or {}, str(self.root / "seen.json")), encoding="utf-8")
         fake.chmod(0o755)
         old = os.environ["PATH"]
         os.environ["PATH"] = "%s%s%s" % (tools, os.pathsep, old)
@@ -453,6 +453,44 @@ pathlib.Path(%r).write_text(json.dumps(seen))
         self.assertIn("settles nothing", self.script("prove.py", "moving-to-tls", "--before", "--yes", code=2))
         self.assertIn("not tried without help yet", self.rec("gate", code=1))
 
+    def test_a_case_lost_to_an_outside_error_settles_nothing(self):
+        self.begin()
+        self.cases(tags=("output",))
+        self.write(".crib-ai-component-builder/moving-to-tls/evals/tone/prompt.md", "---\ntags: [output]\n---\n\nx\n")
+        self.write(".crib-ai-component-builder/moving-to-tls/evals/tone/graders/01-x.md", "---\ntype: llm\n---\n\nx\n")
+        self.runner(errors={"output": "API error 429"}, **{"with": [True] * 3})
+        self.assertIn("every run failed for output", self.script("prove.py", "moving-to-tls", "--before", "--yes", code=2))
+        self.assertIn("not tried without help yet", self.rec("gate", code=1))
+
+    def test_one_good_run_is_not_enough_to_say_no_help_is_needed(self):
+        self.begin()
+        self.runner(**{"with": [True]})
+        self.assertIn("TOO FEW RUNS", self.script("prove.py", "moving-to-tls", "--before", "--runs", "1", "--yes"))
+        self.assertIn("not tried without help yet", self.rec("gate", code=1))
+
+    def test_verdict_rests_on_the_cases_the_trial_failed(self):
+        self.begin()
+        self.runner(**{"with": [False] * 3})
+        self.script("prove.py", "moving-to-tls", "--before", "--yes")
+        self.rec("review", "--summary", "s", "--words", "yes")
+        self.source(SKILL_SOURCE.replace("E2", "E1").replace("D2", "D1"))
+        self.assertIn("3 case(s) x 4 run(s)", self.script("prove.py", "moving-to-tls"))
+        self.assertIn("even a perfect result cannot settle", self.script("prove.py", "moving-to-tls", "--runs", "3"))
+        self.runner(**{"with": [True] * 4, "without": [False] * 4})
+        out = self.script("prove.py", "moving-to-tls", "--yes")
+        self.assertIn("The cases the model got wrong in the trial: with it 4 of 4 runs passed, without it 0 of 4", out)
+        self.assertIn("KEEP", out)
+
+    def test_records_from_the_last_version_are_explained(self):
+        self.ready()
+        file = self.root / ".crib-ai-component-builder/moving-to-tls/record.json"
+        old = json.loads(file.read_text(encoding="utf-8"))
+        for key in ("no_trial", "no_locks"):
+            old.pop(key)
+        file.write_text(json.dumps(dict(old, schema=1)), encoding="utf-8")
+        self.source(SKILL_SOURCE)
+        self.assertIn("comes from an earlier version", self.build(code=2))
+
     def test_trial_by_hand(self):
         self.begin()
         self.rec("trial", "--wrong", "forgets the port", "--source", " ", code=2)
@@ -492,6 +530,16 @@ pathlib.Path(%r).write_text(json.dumps(seen))
 
 
 class Locks(Case):
+    def test_a_lock_for_an_agent_that_is_gone_cannot_be_built(self):
+        self.ready("agent")
+        self.lock("change", "db/**")
+        self.decide("what to build", "skill", "skill", "--builds", "skill", "--replaces", "D1")
+        self.assertIn("would hold for nobody", self.rec("gate", code=1))
+        self.source(SKILL_SOURCE)
+        self.assertIn("would hold for nobody", self.build(code=2))
+        self.lock("change", "db/**", "--replaces", "L1")
+        self.assertNotIn("hold for nobody", self.rec("gate", code=1))
+
     def lock(self, blocks, match, *more, **kw):
         return self.rec("lock", "--rule", "Never do this", "--blocks", blocks, "--match", match, *more, **kw)
 
@@ -611,14 +659,18 @@ class Locks(Case):
 class Wording(Case):
     def test_no_internal_codes_reach_the_reader(self):
         self.ready()
-        self.rec("evidence", "--type", "assumption", "--text", "The port is 8443 (E1, D2)")
+        self.rec("evidence", "--type", "assumption", "--text", "The port is 8443 (E1, D2)", code=2)
+        self.rec("lock", "--rule", "Never do it (see D1)", "--blocks", "run", "--match", "git push", code=2)
+        self.rec("evidence", "--type", "assumption", "--text", "The port is 8443")
         self.rec("review", "--summary", "s", "--words", "yes")
-        self.source(SKILL_SOURCE + "- See E1 for why. <!-- E3 -->\n- Report up to five findings. <!-- E1 -->\n")
+        self.source(SKILL_SOURCE + "- See E1 for why. <!-- E3 -->\n")
+        self.assertIn("mentions E1", self.build(hosts="claude", code=1))
+        self.source(SKILL_SOURCE + "- Fill cell `E1`. <!-- e3; D2 -->\n- Report only the top five risks. <!-- E1 -->\n")
         out = self.build(hosts="claude")
+        self.assertNotIn("<!--", self.read(".claude/skills/moving-to-tls/SKILL.md"))
         text = self.read(".claude/skills/moving-to-tls/references/unproven.md")
         self.assertIn("- The port is 8443\n", text)
         self.assertNotRegex(text, r"\b[EDL]\d")
-        self.assertIn("mentions E1", out)
         self.assertIn("tends to get filled", out)
 
     def test_expensive_model_needs_a_reason(self):
@@ -628,6 +680,9 @@ class Wording(Case):
         self.decide("model", "strongest", "strongest")
         self.rec("review", "--summary", "s", "--words", "yes")
         self.assertNotIn("most expensive model", self.build())
+        self.decide("model", "balanced", "balanced", "--replaces", "D4")
+        self.rec("review", "--summary", "s", "--words", "yes")
+        self.assertIn("most expensive model", self.build())
 
 
 class Audit(Case):
@@ -711,10 +766,17 @@ class Proof(unittest.TestCase):
     def test_fisher_known_value(self):
         self.assertAlmostEqual(prove.fisher(3, 1, 1, 3), 0.4857, places=4)
 
-    def test_errors_are_not_counted(self):
-        result = {"cases": [{"arms": {"with": [{"score": 1}, {"score": 0, "error": "timed out"}],
-                                      "without": [{"score": 0.5}]}}]}
-        self.assertEqual(prove.tally(result), ({"with": [1, 1], "without": [0, 1]}, 1))
+    def test_which_runs_count(self):
+        def one(passed, **more):
+            return {"graders": [{"name": "x", "passed": passed}, {"name": "start", "passed": passed}], **more}
+        result = {"cases": [{"name": "c", "graders": [{"name": "x"}, {"name": "start", "config": {"tool": "Skill", "max": 0}}], "arms": {
+            "with": [one(True), one(True, error="hit max_turns"), one(True, error="API error 429")], "without": [one(False)]}}]}
+        self.assertEqual(prove.tally(result), ({"with": [1, 2], "without": [0, 1]}, 1))
+        self.assertEqual(prove.checks(result, "with"), {"c / x": [2, 2]})
+        self.assertIn("stayed out in 1 of 1", prove.starting(result)[0][0])
+
+    def test_a_perfect_result_can_always_settle_it(self):
+        self.assertEqual([prove.enough(n) for n in (1, 2, 5)], [4, 3, 3])
 
 
 class Hosts(unittest.TestCase):

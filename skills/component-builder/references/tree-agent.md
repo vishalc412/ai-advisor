@@ -29,7 +29,7 @@ Add outside access by name with `connections: web, github`, instead of choosing 
 
 - What is the worst thing it could do with this access, and with each connection?
 - Which actions need a person's yes first? An agent cannot ask, so it should return those as proposals.
-- What must it never do? Each answer becomes a lock ([locks.md](locks.md)).
+- What must it never do? Settle each one with [locks.md](locks.md).
 
 Record the answer with `--topic "access"`. The builder refuses an access level the developer never agreed to.
 

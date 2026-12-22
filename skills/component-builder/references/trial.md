@@ -28,7 +28,7 @@ Open the failed runs before you trust them, because a badly worded check fails g
 
 | The model got wrong | Build |
 |---|---|
-| nothing | recommend not building. If they still want it, record it with `decide --topic "worth building"`, which brings up the consequence check |
+| nothing | recommend not building. If they agree, record it with `decide --builds nothing` and stop. If they still want it, use `decide --topic "worth building" --recommended no --chosen yes`, which brings up the consequence check |
 | only the house format, such as a verdict line or a length | a few lines: an instruction file entry, a prompt, or a very short skill |
 | facts or rules only this team knows | those rules, in the smallest thing that carries them |
 | the same step in different ways each time | a script for that step |
@@ -38,4 +38,4 @@ Tell them in three lines: what it already does, what it gets wrong, and what you
 
 Something the model did right in every run needs no rule. Write one only when a mistake there would be costly, and record that reason as a decision.
 
-A lock is worth building even when the trial finds nothing, because doing it right three times is not a promise.
+A lock is worth building even when the trial finds nothing, because doing it right three times is not a promise. For the same reason, call a clean trial "nothing found in three runs", not proof.

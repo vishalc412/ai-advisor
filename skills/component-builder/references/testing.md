@@ -39,7 +39,7 @@ weight: 1
 The report names the service that still accepts plain HTTP.
 ```
 
-For `should-trigger`, add a grader with `type: tool_used`, `tool: Skill` and `input_match: <name>`. For `should-not-trigger`, use the same with `min: 0`, `max: 0` and `arm: both`. For an agent, the tool is `Agent`, with `arm: with-only` on `should-trigger`.
+For `should-trigger`, add a grader with `type: tool_used`, `tool: Skill`, `arm: with-only` and `input_match: '"skill"\s*:\s*"(?:[\w-]+:)?<name>"'`. For `should-not-trigger`, use the same with `min: 0`, `max: 0` and `arm: both`. For an agent, use `tool: Agent` and `subagent_type` in place of `skill`.
 
 Test the result the developer wants, not whether the steps were followed. A grader that repeats wording from the skill only proves that the skill was read.
 
@@ -47,7 +47,7 @@ Test the result the developer wants, not whether the steps were followed. A grad
 
 ## The paid comparison
 
-`prove.py <name>` runs each case with and without what you built, using Claude Code's own eval runner. Without `--yes` it only prints how many agent runs that takes. Show that number and wait for a yes.
+`prove.py <name>` runs each case with and without what you built, using Claude Code's own eval runner. It judges the cases the model got wrong in the trial, and lists the others so that you see what got worse. Without `--yes` it only prints how many agent runs that takes. Show that number and wait for a yes. An agent is run on the same model as the other side, so that only the instructions differ.
 
 | Verdict | Say |
 |---|---|

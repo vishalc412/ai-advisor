@@ -10,7 +10,7 @@ PART_KINDS = tuple(k for k in KINDS if k not in ("bundle", "nothing"))
 BUILDABLE = ("skill", "agent", "instructions", "prompt")
 SOURCE_FILE = {"skill": "SKILL.md", "agent": "AGENT.md", "instructions": "INSTRUCTIONS.md", "prompt": "PROMPT.md"}
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
-MARK = re.compile(r"[ \t]*<!--\s*([EDL]\d+(?:\s*,\s*[EDL]\d+)*)\s*-->")
+MARK = re.compile(r"[ \t]*<!--\s*([EDL]\d+(?:[\s,;]+[EDL]\d+)*)\s*-->", re.I)
 FENCE = re.compile(r"^\s*(```+|~~~+)")
 
 
@@ -74,7 +74,9 @@ def split_frontmatter(text):
 
 
 def as_list(value):
-    """Read a flat list written as "a, b" or "[a, b]"."""
+    """Read a flat list written as "a, b", "[a, b]" or one "- a" per line."""
+    if value.startswith("- "):
+        value = ",".join(re.split(r"(?:^|\s)-\s+", value))
     return [v.strip().strip("\"'") for v in value.strip().strip("[]").split(",") if v.strip().strip("\"'")]
 
 
@@ -95,7 +97,7 @@ def lines_outside_code(text):
 
 
 def ids_in(text):
-    return {i.strip() for match in MARK.finditer(text) for i in match.group(1).split(",")}
+    return {i.upper() for match in MARK.finditer(text) for i in re.split(r"[\s,;]+", match.group(1))}
 
 
 def strip_marks(text):

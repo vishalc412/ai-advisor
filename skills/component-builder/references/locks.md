@@ -1,6 +1,6 @@
 # Turn "never" into a lock
 
-An instruction asks. A lock stops. Go through every "must never" from the interview and give each one the strongest hold that fits.
+An instruction asks. A lock stops. Go through every "must never" from the interview, and first ask what happens if it is broken once. If that is cheap to undo, an instruction is enough. Otherwise use the strongest hold that fits.
 
 | Strength | Hold | Use for |
 |---|---|---|

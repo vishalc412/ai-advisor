@@ -53,7 +53,7 @@ Your agent's own safety rules still apply. No answer here can switch them off.
 
 ## The 360 review
 
-Before building, look at all the choices together, because two safe choices can be unsafe in combination:
+Before building, look at all the choices together, because two safe choices can be unsafe in combination. Leave out a part that is empty, and keep it to a few lines for something small:
 
 1. **What we agreed**: three to five sentences on who it is for, what it does, what it must never do and how you will know it works, with one example of it being used. This is the summary to save.
 2. **Regret check**: imagine it is three months later and this was dropped. Give the two most likely reasons, and which choice each one traces back to.
