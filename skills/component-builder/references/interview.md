@@ -33,7 +33,7 @@ Let the gaps set the length, not a fixed number of questions. Before each round,
 | Trigger | you can tell a request that should start it from one that should not |
 | Input | you know what it receives, and what to do when that is missing |
 | Output | you have seen an example, or agreed on one |
-| Limits | you know what it must never do, and what needs a yes first |
+| Limits | you know what it must never do (each becomes a lock), and what needs a yes first |
 | Proof | you know how they will judge that it worked |
 
 - **All six are clear from the request and the project:** ask nothing more, and go to the summary.

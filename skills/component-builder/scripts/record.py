@@ -8,10 +8,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import KINDS, PART_KINDS, Problem, ids_in, load, run, save, valid_name, workspace  # noqa: E402
+from common import KINDS, PART_KINDS, Problem, as_list, ids_in, load, run, save, valid_name, workspace  # noqa: E402
 
 EVIDENCE = ("said", "repo", "doc", "example", "failure", "assumption")
 NEEDS_SOURCE = ("repo", "doc", "example", "failure")
+BLOCKS = ("change", "read", "run", "tool", "nothing")
+SHAPES_BEHAVIOUR = ("skill", "agent", "instructions", "bundle")  # what a trial and the limits apply to
+WORTH = "worth building"
 
 
 def find(items, wanted):
@@ -29,6 +32,28 @@ def overridden(decision):
     return decision["chosen"].strip().casefold() != decision["recommended"].strip().casefold()
 
 
+def already_good(record):
+    """True when a trial found nothing that the model gets wrong by itself."""
+    trial = record.get("trial")
+    return bool(trial) and not trial["wrong"]
+
+
+def early_blockers(record):
+    """The two questions that decide whether to build at all, and what must be impossible."""
+    out = []
+    if record["kind"] in SHAPES_BEHAVIOUR:
+        if not record.get("trial") and not record.get("no_trial"):
+            out.append("not tried without help yet: write the test cases, then offer 'prove.py %s --before'; "
+                       "if they decline, save their words with 'no-trial'" % record["name"])
+        if not record.get("locks") and not record.get("no_locks"):
+            out.append("limits are not settled: record each 'must never' with 'lock', "
+                       "or save their words with 'no-locks' if there is none")
+        if already_good(record) and not any(d["topic"].strip().casefold() == WORTH for d in record["decisions"]):
+            out.append("the model did this well without help, so recommend not building it, and record their choice "
+                       "with decide --topic \"%s\"" % WORTH)
+    return out
+
+
 def blockers(record):
     """Everything that must be settled before anything is built."""
     out = []
@@ -40,6 +65,7 @@ def blockers(record):
         out.append("no example: ask for a real one, or save their answer with 'no-example' if they have none yet")
     if record["kind"] == "bundle" and len(record.get("parts", [])) < 2:
         out.append("a bundle needs at least two parts: add each with 'part'")
+    out += early_blockers(record)
     for item in record["decisions"]:
         if overridden(item) and not item["check"]:
             out.append("%s: the user overrode the recommendation; run 'check' and show them the consequences" % item["id"])
@@ -89,6 +115,21 @@ def agreed(record):
     if record.get("parts"):
         out += ["## Parts", "", "| Part | Kind | Job |", "|---|---|---|"]
         out += ["| %s | %s | %s |" % (p["name"], p["kind"], cell(p["job"])) for p in record["parts"]] + [""]
+    trial = record.get("trial")
+    if trial:
+        out += ["## Tried without help first", "", "- What the model got wrong: %s" % (trial["wrong"] or "nothing"),
+                "- What it already did well: %s" % (trial["right"] or "not noted"), "- Seen in: %s" % trial["source"], ""]
+    elif record.get("no_trial"):
+        out += ['Not tried without help. The developer said: "%s"' % record["no_trial"], ""]
+    if record.get("verdict"):
+        out += ["## After building", "", record["verdict"], ""]
+    if record.get("locks"):
+        out += ["## Locks", "", "| # | Must never | Blocked by machine | Applies to | Also held by |", "|---|---|---|---|---|"]
+        out += ["| %s | %s | %s | %s | %s |" % (
+            k["id"], cell(k["rule"]), "no" if k["blocks"] == "nothing" else cell("%s: %s" % (k["blocks"], ", ".join(k["match"]))),
+            k["scope"] or "everyone in this project", cell(k["outside"] or "-")) for k in record["locks"]] + [""]
+    elif record.get("no_locks"):
+        out += ['Nothing has to be blocked. The developer said: "%s"' % record["no_locks"], ""]
     if record.get("no_example"):
         out += ['No example yet. The developer said: "%s"' % record["no_example"], ""]
     return out
@@ -147,6 +188,21 @@ def parser():
     add("ask", "log a question that must be answered before building", "text")
     add("answer", "close a question", "text").add_argument("id")
     add("no-example", "record that the user was asked for a real example and has none yet", "words")
+    trial = add("trial", "record what the model did without help, when you ran the trial by hand", "source",
+                right={"default": "", "help": "what it already did well"})
+    wrong = trial.add_mutually_exclusive_group(required=True)
+    wrong.add_argument("--wrong", help="what it got wrong; this is what is worth building")
+    wrong.add_argument("--nothing-wrong", action="store_true")
+    add("no-trial", "record that the developer does not want a trial first", "words")
+    add("lock", "record something that must never happen, and what blocks it", "rule",
+        blocks={"choices": BLOCKS, "required": True, "help": "change or read a file, run a command, use a tool, or nothing "
+                                                             "when no machine can block it"},
+        match={"default": "", "help": "comma list: paths such as db/prod/**, commands such as git push, or tool names"},
+        scope={"default": "", "help": "project, or the name of the one agent it applies to (default: the agent being built)"},
+        outside={"default": "", "help": "what else holds it, such as branch protection; required when nothing blocks it"},
+        replaces={"metavar": "ID"})
+    add("unlock", "remove a lock").add_argument("id")
+    add("no-locks", "record that nothing has to be blocked", "words")
     add("part", "add or change one part of a bundle", "job", kind={"choices": PART_KINDS, "required": True},
         remove={"action": "store_true"}).add_argument("part")
     add("review", "record the summary the user was shown, and their approval", "summary", "words")
@@ -158,10 +214,30 @@ def parser():
     return p
 
 
+def new_lock(record, args):
+    match = as_list(args.match)
+    if args.blocks == "nothing":
+        if match or not args.outside.strip():
+            raise Problem("--blocks nothing takes no --match, and needs --outside: what does this rest on instead?")
+    elif not match:
+        raise Problem("--blocks %s needs --match" % args.blocks)
+    for item in match:
+        if args.blocks in ("change", "read") and (not item.strip("*/. ") or item.startswith("..")):
+            raise Problem("%r would lock the whole project or something outside it; name the files" % item)
+        if args.blocks in ("run", "tool") and not item.split()[0].strip("*"):
+            raise Problem("%r would block everything; name the command or tool" % item)
+    agents = [record["name"]] if record["kind"] == "agent" else [
+        p["name"] for p in record.get("parts", []) if p["kind"] == "agent"] if record["kind"] == "bundle" else []
+    scope = {"project": "", "": agents[0] if record["kind"] == "agent" else ""}.get(args.scope, args.scope)
+    if scope and scope not in agents:
+        raise Problem("--scope must be project%s" % "".join(", or " + a for a in agents))
+    return {"rule": args.rule, "blocks": args.blocks, "match": match, "scope": scope, "outside": args.outside}
+
+
 def main():
     args = parser().parse_args()
     for key, value in vars(args).items():
-        if isinstance(value, str) and not value.strip() and key != "source":
+        if isinstance(value, str) and not value.strip() and key not in ("source", "right", "match", "scope", "outside"):
             raise Problem("--%s cannot be empty" % key)
     if args.action == "start":
         folder = workspace(args.root, valid_name(args.name))
@@ -221,6 +297,31 @@ def main():
             item["builds"] = record["kind"] = args.builds
     elif args.action == "no-example":
         item, record["no_example"] = {"id": "answer"}, args.words
+    elif args.action == "no-trial":
+        item, record["no_trial"] = {"id": "answer"}, args.words
+    elif args.action == "trial":
+        if not args.source.strip():
+            raise Problem("--source: say what was run, such as \"two requests in a fresh session\"")
+        item = {"id": "trial"}
+        record["trial"] = {"by": "hand", "wrong": args.wrong or "", "right": args.right, "source": args.source}
+    elif args.action == "no-locks":
+        if record.get("locks"):
+            raise Problem("there are locks on record; remove them with 'unlock' first")
+        item, record["no_locks"] = {"id": "answer"}, args.words
+    elif args.action == "lock":
+        if not record["kind"]:
+            raise Problem("first decide what to build, because that settles who a lock applies to")
+        locks = record.setdefault("locks", [])
+        old = find(locks, args.replaces) if args.replaces else None
+        item = {"id": old["id"] if old else "L%d" % (record.get("lock_count", 0) + 1), **new_lock(record, args)}
+        if old:
+            locks[locks.index(old)] = item
+        else:
+            locks.append(item)
+            record["lock_count"] = record.get("lock_count", 0) + 1
+    elif args.action == "unlock":
+        item = find(record.get("locks", []), args.id)
+        record["locks"].remove(item)
     elif args.action == "part":
         if record["kind"] != "bundle":
             raise Problem("only a bundle has parts; first decide what to build with --builds bundle")

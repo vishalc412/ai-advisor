@@ -10,11 +10,13 @@ Use the same interview and consequence checks. Only the questions and the last s
 
 ## Hook
 
-Hooks run commands automatically, and their format differs for each coding agent. There is no builder for them here.
+A hook that **blocks** something is a lock, and has a builder: record it with [locks.md](locks.md), decide `--builds hook`, and build. It needs no source files.
 
-1. Settle which event starts it, what it checks, whether it blocks or only warns, and what it says when it blocks.
-2. Raise these in the consequence check: a slow hook delays every action, and a wrong block stops all work. Agree how to switch it off.
-3. Open the current hook documentation for their coding agent, write the script and its settings, and try one case that should pass and one that should be blocked.
+A hook that **does** something, such as formatting after each edit, is made by hand:
+
+1. Settle which event starts it, what it does, and what happens when it fails.
+2. Raise these in the consequence check: a slow hook delays every action, and it runs for the whole team. Agree how to switch it off.
+3. Open the current hook documentation for their coding agent, write the script and its settings, and try one case that should start it and one that should not.
 
 ## MCP server
 

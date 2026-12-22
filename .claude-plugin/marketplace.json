@@ -6,7 +6,7 @@
     {
       "name": "crib-ai-component-builder",
       "source": "./",
-      "description": "Interviews you, recommends a skill, agent instruction file or bundle, weighs every choice you make, then builds and tests it for seven coding agents."
+      "description": "Interviews you, tries the job without help first, builds only what the model gets wrong, turns \"never\" into locks and attacks them, for seven coding agents."
     }
   ]
 }

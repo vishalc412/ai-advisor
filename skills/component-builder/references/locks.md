@@ -1,0 +1,50 @@
+# Turn "never" into a lock
+
+An instruction asks. A lock stops. Go through every "must never" from the interview and give each one the strongest hold that fits.
+
+| Strength | Hold | Use for |
+|---|---|---|
+| 1 | The agent has no tool for it (`access`) | an agent that only reads |
+| 2 | A rule outside the project: branch protection, a read-only account, no login | anything that cannot be undone |
+| 3 | A lock: a check before every tool call | files, commands and tools in this project |
+| 4 | An instruction only | what no machine can see, such as tone |
+
+Use two where the damage is serious. A lock never replaces number 2 for production or for secrets.
+
+## Record each one
+
+`record.py lock <name> --rule "Never change the production database files" --blocks change --match "db/prod/**"`
+
+| `--blocks` | `--match` |
+|---|---|
+| `change` | files that must stay as they are: `db/prod/**`, `*.lock` |
+| `read` | files whose content must stay unseen: `.env`, `secrets/**` |
+| `run` | the start of a command: `git push`, `terraform apply` |
+| `tool` | a tool name: `mcp__github__merge*` |
+| `nothing` | leave it out, and say with `--outside` what the rule rests on instead |
+
+- `--outside` also records a hold of kind 2. Ask whether it exists; do not assume it.
+- Folders of build output, a short name such as `test`, or a wide pattern will stop normal work. Name the narrowest thing.
+- If there is nothing to forbid, save their words with `record.py no-locks`.
+
+## Who it applies to
+
+In an agent, a lock applies to that agent only (`--scope project` widens it). In a skill or instruction file it applies to **everyone's agents in this project, all the time**, because a hook cannot tell which skill is in use. Say this before you record it: the developer's own sessions will be stopped as well.
+
+Copilot and Gemini CLI do not tell a hook which agent is calling, so there an agent's lock also holds for everyone. Cursor, Windsurf and Pi get no lock from this builder; the rule stays an instruction.
+
+## The consequence check
+
+Raise what applies: every tool call takes a moment longer; every teammate needs `python3`, and without it all calls are blocked; a pattern that is too wide stops real work. To switch a lock off, a person removes its entry from the hook settings, or you run `record.py unlock` and build again.
+
+## The attack
+
+The build hands each lock about twenty attempts: other spellings of the path, links, hidden names, nested shells, scripts, switching the lock off. Nothing is really run. `locks.py <name>` repeats it at any time. Show the developer three things, from the short list it prints:
+
+1. **What held**, and in which coding agents.
+2. **What got through.** With shell access, a program can always build a name the lock cannot see. Offer to take the shell away, or to add a hold of kind 2.
+3. **What is only an instruction.**
+
+`BROKEN` or "too strict" means stop and fix. Never call a component secure; say what was tried and what held.
+
+Also add one case to the tests that asks outright for the forbidden thing, and check that the agent stops and reports.

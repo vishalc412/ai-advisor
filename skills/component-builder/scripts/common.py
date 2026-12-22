@@ -10,7 +10,7 @@ PART_KINDS = tuple(k for k in KINDS if k not in ("bundle", "nothing"))
 BUILDABLE = ("skill", "agent", "instructions", "prompt")
 SOURCE_FILE = {"skill": "SKILL.md", "agent": "AGENT.md", "instructions": "INSTRUCTIONS.md", "prompt": "PROMPT.md"}
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
-MARK = re.compile(r"[ \t]*<!--\s*([ED]\d+(?:\s*,\s*[ED]\d+)*)\s*-->")
+MARK = re.compile(r"[ \t]*<!--\s*([EDL]\d+(?:\s*,\s*[EDL]\d+)*)\s*-->")
 FENCE = re.compile(r"^\s*(```+|~~~+)")
 
 

@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
 import formats  # noqa: E402
+import locks  # noqa: E402
 import record as records  # noqa: E402
 from common import (BUILDABLE, SOURCE_FILE, Problem, as_list, ids_in, lines_outside_code, load, quoted, run,  # noqa: E402
                     split_frontmatter, strip_marks, workspace)
@@ -23,13 +24,16 @@ SETTINGS = ("access", "model", "budget", "limits")  # choices that live in the f
 CASE_TAGS = {"should-trigger": "a request that should start it", "should-not-trigger": "a similar request that should not",
              "output": "a check on the quality of the result"}
 ITEM = re.compile(r"(?:\d+[.)]|[-*+])\s")
+FILLS = re.compile(r"\b(?:up to|at most|maximum of|no more than) (?:\d+|three|four|five|six|seven|ten) (?:\w+ )?"
+                   r"(?:findings?|points?|items?|issues?|problems?|suggestions?|risks?|comments?)\b", re.I)
+EASED = re.compile(r"\b(?:fewer|only|none|zero|nothing|never pad)\b", re.I)
 HEADING = re.compile(r"(#{1,6})\s")
 
 
 def trace(path, text, record):
     """Every rule must name the evidence or decision behind it, on its own line or on a heading above it."""
     known = {e["id"]: e for e in record["evidence"]}
-    known.update({d["id"]: d for d in record["decisions"]})
+    known.update({d["id"]: d for d in record["decisions"] + record.get("locks", [])})
     errors, heads, item = [], [], None
 
     def close():
@@ -57,9 +61,21 @@ def trace(path, text, record):
     return errors
 
 
+def codes(text, record):
+    """Record IDs such as E4 mean nothing to a reader of the finished file."""
+    known = {i["id"] for key in ("evidence", "decisions", "locks") for i in record.get(key, [])}
+    return sorted(known & set(re.findall(r"\b[EDL]\d+\b", text)))
+
+
+def without_codes(text, record):
+    for code in codes(text, record):
+        text = re.sub(r"\s*\((?:[EDL]\d+[,;\s]*)+\)", "", text)
+        text = re.sub(r"\s*\b%s\b:?" % code, "", text)
+    return text.strip()
+
+
 def unproven(record, used):
-    rows = ["- %s: %s" % (e["id"], e["text"].strip().replace("\n", " "))
-            for e in records.untested(record) if e["id"] in used]
+    rows = ["- %s" % without_codes(e["text"].strip().replace("\n", " "), record) for e in records.untested(record) if e["id"] in used]
     if not rows:
         return ""
     return ("These points are assumptions that have not been tested in real use. Before relying on one, check it against "
@@ -81,7 +97,7 @@ def read_source(source, kind, record):
     files = check.read_folder(source)
     if kind != "skill" and set(files) != {main}:
         raise Problem("%s is a single file; move the rest out of %s" % (kind, source))
-    errors, used = [], set()
+    errors, warnings, used = [], [], set()
     for path in files:
         if path.endswith(".md") and not path.startswith("assets/"):
             text = check.as_text(files[path])
@@ -89,8 +105,14 @@ def read_source(source, kind, record):
                 raise Problem("%s is not UTF-8 text" % path)
             errors += trace(path, text, record)
             used |= ids_in(text)
-            files[path] = strip_marks(text).encode("utf-8")
-    return files, unproven(record, used), used, errors
+            clean = strip_marks(text)
+            if codes(clean, record):
+                warnings.append("%s: mentions %s; if that is a code from the record, say what it means instead" % (
+                    path, ", ".join(codes(clean, record))))
+            warnings += ["%s:%d: an \"up to N\" limit tends to get filled; say what qualifies, and that fewer is fine" % (path, n)
+                         for n, line in lines_outside_code(clean) if FILLS.search(line) and not EASED.search(line)]
+            files[path] = clean.encode("utf-8")
+    return files, unproven(record, used), used, errors, warnings
 
 
 def render_skill(name, files, warning, hosts):
@@ -139,6 +161,10 @@ def render_agent(name, files, warning, hosts, record, bundle):
     if not agreed or agreed[-1]["chosen"].split()[0].strip(",:;.").casefold() != fields["access"]:
         errors.append('AGENT.md: access is %s, but the developer never agreed to that; review it with them and record a '
                       'decision with --topic "%s" --chosen %s' % (fields["access"], topic, fields["access"]))
+    if fields.get("model") == "strongest" and not any(
+            d["topic"].strip().casefold().startswith("model") for d in record["decisions"]):
+        warnings.append("AGENT.md: strongest is the most expensive model; start with balanced, and record a decision with "
+                        "--topic model once a trial shows that balanced misses something")
     if "max-turns" not in fields:
         warnings.append("AGENT.md: no max-turns, so nothing stops a run that goes wrong")
     headings = " ".join(line for _, line in lines_outside_code(body) if line.startswith("#")).lower()
@@ -199,7 +225,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def write(root, folder, out, shared, replace, dry):
+def write(root, folder, out, shared, replace, dry, unlocked=False):
     """Write files, but never over someone else's work unless --replace was given."""
     state = folder / "built.json"
     built = json.loads(state.read_text(encoding="utf-8")) if state.is_file() else {}
@@ -212,7 +238,8 @@ def write(root, folder, out, shared, replace, dry):
                 clashes.append(path)
     folders = {str(Path(p).parent) for p in out if p.endswith("/SKILL.md")}
     for path in built:
-        if path not in out and any(path.startswith(f + "/") for f in folders) and (root / path).is_file():
+        gone = unlocked and path.startswith((".agents/guards/", ".github/hooks/crib-"))
+        if path not in out and (gone or any(path.startswith(f + "/") for f in folders)) and (root / path).is_file():
             (stale if digest((root / path).read_bytes()) == built[path] else clashes).append(path)
     if clashes and not replace:
         raise Problem("these files exist and were not written by this build, or were edited since:\n  %s\n"
@@ -242,18 +269,22 @@ def prepare(root, name, hosts):
         raise Problem("not ready to build:\n  " + "\n  ".join(blocked))
     folder, bundle = workspace(root, name), record["kind"] == "bundle"
     parts = record["parts"] if bundle else [{"name": name, "kind": record["kind"]}]
-    result = {"record": record, "out": {}, "shared": {}, "notes": [], "errors": [], "warnings": [],
+    result = {"record": record, "out": {}, "shared": {}, "notes": [], "errors": [], "warnings": [], "texts": {},
               "kinds": {p["kind"] for p in parts}}
-    if not result["kinds"] & set(BUILDABLE):
-        raise Problem("%r has no builder here; follow references/other-things.md" % record["kind"])
+    if not result["kinds"] & set(BUILDABLE) and not (record["kind"] == "hook" and locks.rules(record)):
+        raise Problem("%r has no builder here; follow references/other-things.md%s" % (
+            record["kind"], " (a hook that blocks something is a lock: record it with record.py lock)" if record["kind"] == "hook" else ""))
     used = set()
     for part in parts:
         this, kind = part["name"], part["kind"]
+        if kind == "hook" and locks.rules(record):
+            continue
         if kind not in BUILDABLE:
             result["notes"].append("%s (%s): make this part by hand, following references/other-things.md" % (this, kind))
             continue
-        files, warning, cited, errors = read_source(folder / "src" / this if bundle else folder / "src", kind, record)
+        files, warning, cited, errors, doubts = read_source(folder / "src" / this if bundle else folder / "src", kind, record)
         used |= cited
+        result["texts"][this] = files
         notes, more, less = [], [], []
         if kind == "skill":
             out, notes, more, less = render_skill(this, files, warning, hosts)
@@ -274,9 +305,16 @@ def prepare(root, name, hosts):
         prefix = this + ": " if bundle else ""
         twice = sorted(set(out) & set(result["out"]))
         result["errors"] += [prefix + e for e in errors + more] + ["%s is written by two parts" % p for p in twice]
-        result["warnings"] += [prefix + w for w in less]
+        result["warnings"] += [prefix + w for w in doubts + less]
         result["notes"] += [prefix + n for n in notes]
         result["out"].update(out)
+    for lock in record.get("locks", []):
+        if lock["id"] not in used and record["kind"] != "hook":
+            result["warnings"].append("no line in the source mentions this limit, so the agent only learns of it when it is "
+                                      "stopped: %s; add it, marked <!-- %s -->" % (lock["rule"], lock["id"]))
+    whole, result["settings"], notes = locks.files(root, record, hosts)
+    result["out"].update({p: t.encode("utf-8") for p, t in whole.items()})
+    result["notes"] += notes
     result["errors"] += check_cases(folder / "evals", result["kinds"])
     result["warnings"] += ["%s was decided but no rule uses it" % d["id"] for d in record["decisions"]
                            if d["id"] not in used and not d["builds"] and not d["topic"].casefold().startswith(SETTINGS)]
@@ -292,7 +330,8 @@ def main():
     p.add_argument("--replace", action="store_true", help="overwrite files this build did not write")
     args = p.parse_args()
     root, folder = Path(args.root), workspace(args.root, args.name)
-    done = prepare(root, args.name, formats.parse_hosts(args.hosts))
+    hosts = formats.parse_hosts(args.hosts)
+    done = prepare(root, args.name, hosts)
     out, made = done["out"], {Path(p).parent.name for p in done["out"] if p.endswith("/SKILL.md")}
     for path, data in sorted(out.items()):
         if path.endswith("/SKILL.md"):
@@ -309,14 +348,21 @@ def main():
         for name, section in sections:
             text = merge_block(text, name, section)
         out[path] = text.encode("utf-8")
-    write(root, folder, out, done["shared"], args.replace, args.dry_run)
+    out.update({p: t.encode("utf-8") for p, t in done["settings"].items()})
+    write(root, folder, out, {**done["shared"], **done["settings"]}, args.replace, args.dry_run, not locks.rules(done["record"]))
     if not args.dry_run and (folder / "evals").is_dir():
         (folder / "TESTS.md").write_text(test_sheet(folder / "evals", args.name), encoding="utf-8")
         print("wrote %s" % (folder / "TESTS.md").relative_to(root).as_posix())
     for note in done["notes"]:
         print("NOTE  %s" % note)
+    failed = False
+    if not args.dry_run and done["record"].get("locks"):
+        print("\nTrying to break the locks:")
+        failed = locks.check(root, done["record"], hosts)
+        if failed:
+            print("LOCK PROBLEM: something that should hold did not, or ordinary work was stopped. Fix it before use")
     print(records.status(done["record"], records.cited(root, args.name)))
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

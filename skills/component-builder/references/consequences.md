@@ -58,7 +58,9 @@ Before building, look at all the choices together, because two safe choices can 
 1. **What we agreed**: three to five sentences on who it is for, what it does, what it must never do and how you will know it works, with one example of it being used. This is the summary to save.
 2. **Regret check**: imagine it is three months later and this was dropped. Give the two most likely reasons, and which choice each one traces back to.
 3. **Overrides**: each one, with the risk they accepted.
-4. **Assumptions**: each untested one, and how the first trial will test it.
-5. **Defaults I picked**: the small details you settled yourself.
+4. **The gap**: what the model got wrong without help, and what you leave out because it already does it.
+5. **Locks**: each "must never", what holds it, and which ones are instructions only.
+6. **Assumptions**: each untested one, and how the first trial will test it.
+7. **Defaults I picked**: the small details you settled yourself.
 
 End with one question: build this, or change something?
