@@ -353,7 +353,8 @@ def compare(args, result, record, cases):
     for arm, count in ended.items():
         for name, passed, _ in outcomes(result, arm):
             count[name] = (count.get(name) or 0) + 1 if passed is not None else count.get(name, 0) or None
-    lost = sorted(c for c in cases if any(count[c] is None for count in ended.values()))
+    ran = {c["name"]: c.get("arms", {}) for c in result.get("cases", [])}
+    lost = sorted(c for c in cases if c not in ran or any(count[c] is None or not count[c] and not ran[c].get(arm) for arm, count in ended.items()))
     if result.get("partial") or lost:
         advice, idle = "NOT SETTLED: the runs did not finish: %s" % (
             result.get("partialReason") or "one side has no clean run of %s" % ", ".join(lost)), []

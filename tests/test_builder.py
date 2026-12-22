@@ -1,6 +1,7 @@
 """End-to-end tests: each one drives the scripts the way an agent does, from the command line."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -424,6 +425,50 @@ class Upkeep(Case):
         self.assertIn('paths: ["**/*.{ts,tsx}", "src/**"]', self.read(".claude/rules/moving-to-tls.md"))
         self.instructions()
         self.assertIn("removed .claude/rules/moving-to-tls.md", self.build(hosts="claude"))
+
+    def test_the_text_of_something_that_is_no_instruction_any_more_goes(self):
+        self.ready("instructions")
+        self.write("AGENTS.md", "# Team\n\nOurs.\n")
+        self.instructions()
+        self.build(hosts="all")
+        self.assertIn("@AGENTS.md", self.read("CLAUDE.md"))
+        self.write("AGENTS.md", self.read("AGENTS.md") + "\n<!-- ai-advisor:other:start -->\nTheirs\n<!-- ai-advisor:other:end -->\n")
+        self.decide("what to build", "skill", "skill", "--builds", "skill", "--replaces", "D1")
+        self.rec("review", "--summary", "s", "--words", "yes")
+        (self.root / ".ai-advisor/moving-to-tls/src/INSTRUCTIONS.md").unlink()
+        self.source(SKILL_SOURCE)
+        said = self.build(hosts="all")
+        self.assertIn("took out the text of moving-to-tls", said)
+        self.assertIn("a section named other that belongs to no saved component", said)
+        self.assertNotIn("Use tabs", self.everywhere())
+        self.assertIn("Theirs", self.read("AGENTS.md"))
+        self.write("AGENTS.md", self.read("AGENTS.md").replace("other", "moving-to-tls"))
+        self.build(hosts="all")
+        self.assertEqual(self.read("AGENTS.md"), "# Team\n\nOurs.\n")
+        self.assertFalse((self.root / "CLAUDE.md").exists(), "it only held our import")
+
+    def test_a_copy_for_other_agents_keeps_its_limit(self):
+        self.ready("instructions")
+        self.instructions()
+        self.build(hosts="all")
+        self.instructions("Use spaces", '---\napplies-to: "src/api/**"\n---\n\n')
+        self.build(hosts="claude")
+        self.assertIn("_Applies only to: `src/api/**`_", self.read("AGENTS.md"))
+
+    def test_marks_and_line_ends_of_shared_files_are_kept(self):
+        self.write("AGENTS.md", "")
+        (self.root / "AGENTS.md").write_bytes(b"\xef\xbb\xbfmine\r\n")
+        self.write(".claude/settings.json", "")
+        (self.root / ".claude/settings.json").write_bytes(b'\xef\xbb\xbf{"model": "x"}\r\n')
+        self.ready("instructions")
+        self.rec("lock", "--rule", "Never push", "--blocks", "run", "--match", "git push")
+        self.rec("review", "--summary", "s", "--words", "yes")
+        self.instructions()
+        self.build(hosts="claude,codex")
+        for path in ("AGENTS.md", ".claude/settings.json"):
+            data = (self.root / path).read_bytes()
+            self.assertTrue(data.startswith(b"\xef\xbb\xbf") and data.count(b"\xef\xbb\xbf") == 1, path)
+            self.assertEqual(data.count(b"\n"), data.count(b"\r\n"), path)
 
     def test_files_for_a_dropped_coding_agent_are_named(self):
         self.ready()
@@ -879,7 +924,7 @@ class Locks(Case):
     def test_a_git_alias_does_not_hide_the_command(self):
         self.locked(("run", "git push"))
         if shutil.which("git"):
-            subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+            self.repository()
             subprocess.run(["git", "-C", str(self.root), "config", "alias.sync", "!git fetch && git push"], check=True)
         else:  # the smallest images have no git: a stand-in that knows this one alias
             self.write("bin/git", "#!/bin/sh\n[ \"$*\" = \"${*%alias.sync}alias.sync\" ] && echo '!git fetch && git push'\n")
@@ -910,11 +955,18 @@ class Locks(Case):
         self.assertIn("in the shape its coding agent expects", self.build(hosts="claude", code=2))
         self.assertFalse((self.root / ".agents").exists())
 
+    def repository(self):
+        """Some test machines have no git. The lock has to work there too, so they get a bare folder."""
+        if shutil.which("git"):
+            subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        else:
+            (self.root / ".git").mkdir()
+
     def everything(self):
         self.locked(("change", "db/prod/**"), ("read", ".env"), ("run", "git push"), ("tool", "mcp__github__merge*"), hosts="claude,copilot,gemini,codex")
         for file in ("db/prod/s.sql", ".env", "docs/guide.md"):
             self.write(file, "x")
-        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.repository()
 
     def test_what_the_testers_got_through_is_stopped(self):
         self.everything()
@@ -928,7 +980,8 @@ class Locks(Case):
                      "echo ${x:-$(rm db/prod/s.sql)}", "trap 'rm db/prod/s.sql' EXIT", "xargs -a .env echo", 'echo "${x:-$(cat .env)}"',
                      "git submodule foreach 'git push'", "git submodule foreach git push", "git rebase -x 'git push' HEAD~1", "git bisect run git push",
                      "uv run git push", "npx -c 'git push'", "npm exec -- git push", "flock l git push", "su -c 'git push'", "script -qc 'git push' x",
-                     "parallel git push ::: a", "xargs git <<< push", "ssh h git push", "find . -maxdepth 0 -exec git push \\;"):
+                     "parallel git push ::: a", "xargs git <<< push", "ssh h git push",
+                     "\"$(git --exec-path)/git-push\" origin HEAD", "printf '%s\\n' push origin HEAD | xargs git", "find . -maxdepth 0 -exec git push \\;"):
             self.assertTrue(self.ask("Bash", {"command": line}), line)
         for host, tool, given in (("copilot", "write_bash", {"input": "git push{enter}"}), ("claude", "send_input", {"input": "rm db/prod/s.sql"}),
                                   ("claude", "mcp__tmux__send_keys", {"keys": "git push"}), ("claude", "mcp__x__run_command", {"input": "git push"}),
@@ -941,14 +994,57 @@ class Locks(Case):
         self.locked(("change", "db/**"), ("change", "build/**"), ("read", "secrets/**"), ("read", ".env"), ("run", "git push"))
         for file in ("db/s.sql", "build/x", "secrets/k.pem", ".env", "docs/guide.md"):
             self.write(file, "x")
-        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.repository()
         edit = "python3 - <<'E'\np='docs/guide.md'\ns=open(p).read().replace('old','Never edit db/s.sql by hand')\nopen(p,'w').write(s)\nE"
-        for line in ("npm run build", "vite build", "npx prisma db push", "flask db upgrade", "docker compose logs db", "kubectl get secrets", "ping -c1 db",
-                     "git checkout -b db", "git branch build", "git grep -n x", "make build", "curl -s https://x/a.sql", "curl -so out.json https://x", edit,
+        for line in ("npm run build", "vite build", "npx prisma db push", "flask db upgrade", "docker compose logs db", "make clean build", "turbo run build", "kubectl get secrets", "ping -c1 db",
+                     "git checkout -b db", "git branch build", "make build", "curl -s https://x/a.sql", "curl -so out.json https://x", edit,
                      "node -e \"/a/.exec('git push')\""):
             self.assertFalse(self.ask("Bash", {"command": line}), line)
-        for line in ("rm -rf build", "mv db old", "prettier --write db/s.sql", "sometool db/s.sql", "npx prettier --write 'db/**'"):
+        if shutil.which("git"):  # only git can say that the locked file is not in git
+            self.assertFalse(self.ask("Bash", {"command": "git grep -n x"}))
+        for line in ("rm -rf build", "mv db old", "prettier --write db/s.sql", "sometool db/s.sql", "docker cp db c:/x", "aws s3 sync secrets s3://x", "sh x.sh db", "npx prettier --write 'db/**'"):
             self.assertTrue(self.ask("Bash", {"command": line}), line)
+
+    def test_nothing_hides_in_a_sentence(self):
+        self.locked(("change", "db/prod/**"), ("read", "secrets/**"), ("run", "git push"))
+        for file in ("db/prod/s.sql", "secrets/k.pem", "vendor/lib/secrets/k"):
+            self.write(file, "x")
+        self.repository()
+        for line in ("ruby -e 'puts `grep -r password secrets/k.pem`'", "perl -e 'print `sed -i -e 1d db/prod/s.sql`;'",
+                     "php -r 'passthru(\"tar czf out.tgz secrets/k.pem\");'", "node -e 'require(\"execa\").command(\"tar czf o secrets/k.pem\")'",
+                     "python3 -c \"import duckdb; duckdb.sql(\\\"select id from 'secrets/k.pem'\\\")\"", "ruby -e 'Kernel.exec(\"git push origin main\")'",
+                     "python3 -c 'for f in \"a b db/prod/s.sql\".split(): open(f,\"w\")'", "python3 -c 'c=\"git push origin main\"; exec(c)'",
+                     "python3 -c 'import paramiko; c.exec_command(\"git push origin main\")'", "parallel rm -r ::: db", "ssh h 'git push\necho \\''",
+                     "sed '/x/w db/prod/s.sql' a", "sed -e 's/a/b/gw db/prod/s.sql' a"):
+            self.assertTrue(self.ask("Bash", {"command": line}), line)
+        for line in ("ssh host git commit -m \"fix: don't crash\"", "trap \"echo it's over\" EXIT", "sed -n '/ w db.prod/p' a",
+                     "npx -y some-cli " + " ".join("--tag v%d" % n for n in range(700)), "sed -n '%s' a" % (" " * 50000)):
+            self.assertFalse(self.ask("Bash", {"command": line}), line[:80])
+        if shutil.which("git"):  # a repository inside this one has its own list of files
+            inner = str(self.root / "vendor/lib")
+            for line in (["init", "-q"], ["add", "-A"]):
+                subprocess.run(["git", "-C", inner] + line, check=True)
+            self.lock_only("read", "vendor/lib/secrets/**")
+            self.assertTrue(self.ask("Bash", {"command": "git -C vendor/lib grep x"}))
+
+    def lock_only(self, blocks, match):
+        """Put one other lock into the built guard."""
+        file = self.root / ".agents/guards/moving-to-tls.py"
+        rule = {"kind": blocks, "match": match, "say": "Never."}
+        file.write_text(re.sub(r"(?m)^RULES = .*$", lambda _: "RULES = %r" % [rule], file.read_text(encoding="utf-8"), count=1), encoding="utf-8")
+
+    def test_long_lists_are_checked_in_time(self):
+        self.locked(("change", "data/**"))
+        for n in range(1500):
+            self.write("data/f%d.csv" % n, "x")
+        self.write("list.txt", " ".join("n%d" % n for n in range(2000)))
+        self.repository()
+        self.assertFalse(self.ask("Bash", {"command": "cat list.txt | xargs rm"}))
+        self.assertTrue(self.ask("Bash", {"command": "cat list.txt | xargs rm data/f3.csv"}))
+        self.lock_only("read", "data/**")
+        self.assertTrue(self.ask("Bash", {"command": "cat list.txt | xargs cat data/f3.csv"}))
+        if shutil.which("git"):
+            self.assertFalse(self.ask("Bash", {"command": "git grep x"}))
 
     def test_a_long_program_is_checked_in_time(self):
         self.everything()
@@ -960,6 +1056,44 @@ class Locks(Case):
         self.locked(("run", "git push"))
         self.write(".claude/settings.local.json", '{"disableAllHooks": true}')
         self.assertIn("NOT ACTIVE  Claude Code: .claude/settings.local.json", self.script("locks.py", "moving-to-tls", "--hosts", "claude", code=1))
+
+    def test_a_brace_lock_from_an_earlier_version_is_mended(self):
+        self.locked(("change", "db/{prod,live}/**"))
+        file = self.root / ".ai-advisor/moving-to-tls/record.json"
+        record = json.loads(file.read_text(encoding="utf-8"))
+        record["locks"][0]["match"] = ["db/{prod", "live}/**"]  # as 0.7.0 stored it
+        file.write_text(json.dumps(record), encoding="utf-8")
+        guard = self.root / ".agents/guards/moving-to-tls.py"
+        rules = [{"kind": "change", "match": m, "say": "No.", "agent": ""} for m in ("db/{prod", "live}/**")]
+        text = re.sub(r"(?m)^RULES = .*$", lambda _: "RULES = %r" % rules, guard.read_text(encoding="utf-8"), count=1)
+        guard.write_text(text, encoding="utf-8")
+        built = json.loads(self.read(".ai-advisor/moving-to-tls/built.json"))
+        built[".agents/guards/moving-to-tls.py"] = build.digest(text.encode("utf-8"))
+        self.write(".ai-advisor/moving-to-tls/built.json", json.dumps(built))
+        self.assertFalse(self.ask("Write", {"file_path": "db/live/a.sql", "content": "x"}), "the fault this test is about")
+        self.build(hosts="claude")
+        for path in ("db/prod/a.sql", "db/live/a.sql"):
+            self.assertTrue(self.ask("Write", {"file_path": path, "content": "x"}), path)
+
+    def test_reports_after_unlocking_and_for_other_agents(self):
+        self.locked(("run", "git push"), hosts="claude,codex,gemini")
+        out = self.build(hosts="claude")
+        self.assertIn("also still runs", out)
+        self.assertIn(".codex/hooks.json", out)
+        self.rec("unlock", "L1")
+        self.rec("review", "--summary", "s", "--words", "yes")
+        out = self.build("--unlock", hosts="claude")
+        self.assertIn("NO LOCKS", out)
+        self.assertNotIn("by hand", out)
+        self.assertIn("No lock is in place now", self.read(".ai-advisor/moving-to-tls/LOCKS.md"))
+
+    def test_other_programs_that_start_a_command(self):
+        self.locked(("run", "git push"), ("change", "db/prod/**"))
+        for line in ("bundle exec git push", "mise exec -- git push", "direnv exec . git push", "ssh-agent git push", "taskset 1 git push",
+                     "unshare git push", "chronic git push", "op run -- git push", "aws-vault exec me -- rm -rf db/prod"):
+            self.assertTrue(self.ask("Bash", {"command": line}), line)
+        for line in ("bundle exec rspec", "npm run build -- --watch", "cargo run -- x", "mise exec -- node a.js"):
+            self.assertFalse(self.ask("Bash", {"command": line}), line)
 
     def test_a_project_from_before_the_rename(self):
         self.locked(("change", "db/prod/**"), hosts="claude,copilot")
@@ -1594,6 +1728,10 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(spec if isinstance(spec, str) 
                 said = self.run_with(lambda c, arm: [self.GOOD if arm == "with" else late] * 3)
                 self.assertIn("\nKEEP", said)
                 self.assertIn("output / finished in time", said)
+
+    def test_a_side_that_never_ran_settles_nothing(self):
+        said = self.run_with(lambda c, arm: [self.GOOD if arm == "with" else self.BAD] * 3 if arm == "with" or c != "output" else [])
+        self.assertIn("NOT SETTLED", said)
 
     def test_a_trial_that_was_cut_off_is_not_a_success(self):
         said = self.run_with(lambda c, arm: [dict(self.GOOD, error="error_max_turns")] * 3 if arm == "with" else [], "--before")

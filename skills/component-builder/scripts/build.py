@@ -238,11 +238,19 @@ def merge_block(existing, name, text):
     return (existing.rstrip("\n") + "\n\n" if existing.strip() else "") + block + "\n"
 
 
+def as_before(file, text):
+    """The new text of a file that people edit too, with the byte order mark and the line ends it had."""
+    old = file.read_bytes() if file.is_file() else b""
+    if b"\r\n" in old and old.count(b"\r\n") == old.count(b"\n"):
+        text = text.replace("\r\n", "\n").replace("\n", "\r\n")
+    return (b"\xef\xbb\xbf" if old.startswith(b"\xef\xbb\xbf") else b"") + text.encode("utf-8")
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def write(root, folder, out, shared, replace, dry, hosts, unlocked=False):
+def write(root, folder, out, shared, replace, dry, hosts, unlocked=False, sections=()):
     """Write files, but never over someone else's work unless --replace was given."""
     state = folder / "built.json"
     built = read_json(state) if state.is_file() else {}
@@ -279,11 +287,15 @@ def write(root, folder, out, shared, replace, dry, hosts, unlocked=False):
             if not dry:
                 target = root / path
                 target.parent.mkdir(parents=True, exist_ok=True)
+                if path in shared and not data.strip():  # only this tool's text was in it
+                    target.unlink(missing_ok=True)
+                    continue
                 target.write_bytes(data)
                 if path not in shared:
                     built[path] = digest(data)
     finally:  # a build that stops half way still knows its own files
         if not dry:
+            built = dict({k: v for k, v in built.items() if "#" not in k}, **{k: "section" for k in sections})
             state.write_text(json.dumps(built, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     left = [p for p in left if not p.startswith((".agents/guards/", ".github/hooks/"))]
     return ["Still there from an earlier build, and not changed by this one: %s. Delete what is no longer wanted, or build for those "
@@ -298,6 +310,30 @@ def places(hosts):
         out += [HOSTS[host]["agent"]["path"].split("{")[0]] if HOSTS[host]["agent"] else []
         out += {"claude": [".claude/rules/"], "copilot": [".github/instructions/"], "cursor": [".cursor/rules/"]}.get(host, [])
     return out
+
+
+def clear_out(root, record, parts, result):
+    """Take out text in shared files from a part that is gone, or that is something else now."""
+    state = workspace(root, record["name"]) / "built.json"
+    before = {k.partition("#")[2] for k in (read_json(state) if state.is_file() else {}) if "#" in k}
+    now = {p["name"] for p in parts if p["kind"] == "instructions"}
+    mine = before | {record["name"]} | {p["name"] for p in parts}
+    others = set()
+    for file in workspace(root, record["name"]).parent.glob("*/record.json"):
+        if file.parent.name != record["name"]:
+            others.add(file.parent.name)
+            try:
+                others |= {p["name"] for p in read_json(file).get("parts", [])}
+            except Problem:  # not this build's concern
+                pass
+    for path in ("AGENTS.md", *formats.ALONE.values()):
+        for name in sorted(formats.sections(Path(root) / path) - now - others):
+            if name in mine:
+                result["shared"].setdefault(path, []).append((name, None))
+                result["notes"].append("%s: took out the text of %s, which is not an instruction any more" % (path, name))
+            else:
+                result["notes"].append("%s has a section named %s that belongs to no saved component; delete it if it is no longer wanted" % (path, name))
+    result["sections"] = {"%s#%s" % (p, n) for p, parts_ in result["shared"].items() for n, text in parts_ if text and n != "shared-instructions"}
 
 
 def prepare(root, name, hosts):
@@ -323,7 +359,8 @@ def prepare(root, name, hosts):
                                        "references/other-things.md" % this)
             continue
         if kind not in BUILDABLE:
-            result["notes"].append("%s (%s): make this part by hand, following references/other-things.md" % (this, kind))
+            result["notes"].append("no lock is left, so this build only takes the old one off" if kind == "hook" and not bundle else
+                                   "%s (%s): make this part by hand, following references/other-things.md" % (this, kind))
             continue
         files, warning, cited, errors, doubts = read_source(folder / "src" / this if bundle else folder / "src", kind, record)
         used |= cited
@@ -355,6 +392,7 @@ def prepare(root, name, hosts):
         if lock["id"] not in used and record["kind"] != "hook":
             result["warnings"].append("no line in the source mentions this limit, so the agent only learns of it when it is "
                                       "stopped: %s; add it, marked <!-- %s -->" % (lock["rule"], lock["id"]))
+    clear_out(root, record, parts, result)
     whole, result["settings"], notes = locks.files(root, record, hosts)
     result["out"].update({p: t.encode("utf-8") for p, t in whole.items()})
     result["notes"] += notes
@@ -400,9 +438,17 @@ def main():
         text = read_text(target) if target.is_file() else ""
         for name, section in sections:
             text = merge_block(text, name, section)
-        out[path] = text.encode("utf-8")
-    out.update({p: t.encode("utf-8") for p, t in done["settings"].items()})
-    done["notes"] += write(root, folder, out, {**done["shared"], **done["settings"]}, args.replace, args.dry_run, hosts, not locks.rules(done["record"]))
+        out[path] = as_before(target, text)
+    out.update({p: as_before(root / p, t) for p, t in done["settings"].items()})
+    if "AGENTS.md" in done["shared"] and b"<!-- ai-advisor:" not in out["AGENTS.md"]:  # nothing of ours is left, so nobody needs our import
+        for path in ("CLAUDE.md", "GEMINI.md"):
+            text = read_text(root / path) if (root / path).is_file() else ""
+            if "<!-- ai-advisor:shared-instructions:start -->" in text:
+                done["shared"].setdefault(path, [])
+                out[path] = as_before(root / path, merge_block(text, "shared-instructions", None))
+    done["notes"] += write(root, folder, out, {**done["shared"], **done["settings"]}, args.replace, args.dry_run, hosts, not locks.rules(done["record"]),
+                           done["sections"])
+    done["notes"] += locks.elsewhere(root, done["record"], hosts)
     if not args.dry_run and (folder / "evals").is_dir():
         (folder / "TESTS.md").write_text(test_sheet(folder / "evals", args.name), encoding="utf-8")
         print("wrote %s" % (folder / "TESTS.md").relative_to(root).as_posix())
@@ -412,6 +458,8 @@ def main():
     for note in done["notes"]:
         print("NOTE  %s" % note)
     failed = False
+    if not args.dry_run and not locks.rules(done["record"]):
+        locks.check(root, dict(done["record"], locks=[]), hosts)
     if not args.dry_run and done["record"].get("locks"):
         print("\nTrying to break the locks:")
         failed = locks.check(root, done["record"], hosts)

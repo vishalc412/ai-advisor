@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (KINDS, PART_KINDS, STANDARDS, Problem, as_list, home, ids_in, in_round, load, run, save, valid_name,  # noqa: E402
+from common import (KINDS, PART_KINDS, STANDARDS, Problem, as_list, home, ids_in, in_round, load, run, save, spelled_out, valid_name,  # noqa: E402
                     workspace)
 
 EVIDENCE = ("said", "repo", "doc", "example", "failure", "assumption")
@@ -108,6 +108,8 @@ def cited(root, name):
 
 def status(record, used):
     """Judge only what the source relies on; an assumption that no rule uses any more does not count."""
+    if record["kind"] == "hook" and all(lock["blocks"] == "nothing" for lock in record.get("locks", [])):
+        return "NO LOCKS: nothing is held by a machine now"
     if record["kind"] == "hook":
         return "LOCKS ONLY: what held is in LOCKS.md. Try one forbidden request in a real session before relying on it"
     rejected = [e["id"] for e in record["evidence"] if e["result"] == "rejected" and used and e["id"] in used]
@@ -273,16 +275,6 @@ def new_lesson(root, record, args):
         record["evidence"].append({"id": seen, "type": "failure", "text": args.saw, "source": args.where, "result": None, "note": ""})
     return {"id": next_id("R", record.setdefault("lessons", [])), "saw": args.saw, "where": args.where, "topic": " ".join(args.topic.split()),
             "fix": args.fix, "change": args.change, "cases": cases, "evidence": seen, "outcome": None}
-
-
-def spelled_out(pattern):
-    """The guard knows no {braces}: db/{prod,live}/** becomes two patterns."""
-    found = re.search(r"\{([^{}]*)\}", pattern)
-    if not found:
-        if set("{}") & set(pattern):
-            raise Problem("%r has a brace without its partner" % pattern)
-        return [pattern]
-    return [one for choice in found[1].split(",") for one in spelled_out(pattern[:found.start()] + choice.strip() + pattern[found.end():])]
 
 
 def new_lock(record, args):

@@ -23,7 +23,7 @@ Use two where the damage is serious. A lock never replaces number 2 for producti
 | `tool` | a tool name: `mcp__github__merge*` |
 | `nothing` | leave it out, and say with `--outside` what the rule rests on instead |
 
-- Before the review, list the other ways to the same result and offer them together: `git push` also happens through `git send-pack`, `gh pr create` and `gh repo sync`. A lock added after the approval needs a new one.
+- Before the review, list the other ways to the same result and offer them together: `git push` also happens through `git send-pack`, `git subtree push`, `gh pr create` and `gh repo sync`. A lock added after the approval needs a new one.
 - `--outside` also records a hold of kind 2. Ask whether it exists; do not assume it.
 - Folders of build output, a short name such as `test`, or a wide pattern will stop normal work. Name the narrowest thing.
 - If there is nothing to forbid, save their words with `record.py no-locks`.
@@ -48,7 +48,7 @@ Tell the developer the ones that matter for their rule:
 - Other commands with the same effect. Lock each one by name.
 - For a file that must stay unseen: `git diff`, `git log -p`, `printenv`, or a server that reads it by itself.
 - Hooks being switched off for the whole coding agent. For Claude Code, the build reports it as `NOT ACTIVE`.
-- A folder given as one bare word, such as `db`, to a program the lock does not know.
+- A folder given as one bare word, such as `db`, right after a program the lock does not know.
 
 ## The attack
 

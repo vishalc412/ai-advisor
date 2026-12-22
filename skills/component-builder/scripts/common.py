@@ -116,6 +116,26 @@ def as_list(value):
     return [v.strip().strip("\"'") for v in re.split(r",(?![^{}]*\})", value.strip().strip("[]")) if v.strip().strip("\"'")]
 
 
+def spelled_out(pattern):
+    """The guard knows no {braces}: db/{prod,live}/** becomes two patterns."""
+    found = re.search(r"\{([^{}]*)\}", pattern)
+    if not found:
+        if set("{}") & set(pattern):
+            raise Problem("%r has a brace without its partner" % pattern)
+        return [pattern]
+    return [one for choice in found[1].split(",") for one in spelled_out(pattern[:found.start()] + choice.strip() + pattern[found.end():])]
+
+
+def mended(match):
+    """The patterns of a lock. Before 0.7.1, db/{prod,live}/** was stored as two broken halves."""
+    if not any("{" in m or "}" in m for m in match):
+        return match
+    try:
+        return [one for item in as_list(", ".join(match)) for one in spelled_out(re.sub(r",\s+", ",", item))]
+    except Problem:
+        return match
+
+
 def lines_outside_code(text):
     """Yield (number, line) for lines that are not inside a fenced code block."""
     fence = None

@@ -35,17 +35,17 @@ If the first line says that the plugin is not installed, go on with the next one
 
 ## 0.7.1: tested end to end
 
-A round of testing: three testers went through the locks, the scripts and the comparisons, and whole conversations were held with Sonnet. This release fixes what they found. **Build components with a lock again to get the lock fixes.**
+A round of testing: five testers went through the locks, the scripts and the comparisons, and whole conversations were held with Sonnet. This release fixes what they found. **Build components with a lock again to get the lock fixes.**
 
 **Locks: ways through that are now closed**
 
 - Downloads and other commands that write a file with a short option, such as `curl -sSLo`. One of these could overwrite the lock itself.
 - Text typed into an open shell in Copilot, and through other connected terminals.
 - `apply_patch` run through the shell.
-- Commands started by another command, such as `git submodule foreach`, `git rebase -x`, `uv run`, `npx -c`, `find -exec` and `xargs`.
+- Commands started by another command, such as `git submodule foreach`, `git rebase -x`, `uv run`, `bundle exec`, `npx -c`, `find -exec` and `xargs`. Also `git-push`, the helper program behind `git push`.
 - Paths that only git understands, such as `:/db/prod` and `'*.sql'`, and `git checkout -f`.
 - Tools of a connected server that go by a longer name in Copilot or in a Claude Code plugin.
-- **A pattern with braces, such as `db/{prod,live}/**`, protected nothing.** It now covers every name in the braces.
+- **A pattern with braces, such as `db/{prod,live}/**`, protected nothing.** It now covers every name in the braces, also in a lock you recorded earlier, once you build it again.
 
 **Locks: work that is no longer blocked**
 
@@ -56,12 +56,15 @@ A round of testing: three testers went through the locks, the scripts and the co
 **Locks: reports**
 
 - The lock report warns when Claude Code's settings switch all hooks off.
+- After a lock is taken off, the reports no longer say that it holds.
+- A build names the other coding agents in which the lock still runs.
 
 **Building**
 
-- No old copy of an instruction stays behind when you change it or choose other coding agents.
+- No old copy of an instruction stays behind when you change it, choose other coding agents, remove it from a bundle or turn it into something else.
+- An instruction for some files only says so in every copy.
 - A build checks for files in the way before it writes anything.
-- Files with Windows line ends, a byte order mark, or another encoding are kept or refused with a clear message.
+- Shared files keep their Windows line ends and byte order mark. A file in another encoding is refused with a clear message.
 - Files left from coding agents that you no longer build for are named.
 - Names such as `on` or `123` load correctly.
 
@@ -82,7 +85,7 @@ A round of testing: three testers went through the locks, the scripts and the co
 
 - When AI Advisor waits for you, its message now ends with the question.
 
-**Checked:** 128 automated tests on Python 3.9 and 3.13 on Linux, with 26 of them new. The testers' 335 ways around a lock were replayed: 15 still get through: commands in containers and PowerShell, names built inside a program or a shell array, and rarer git commands such as `git send-pack`. Of 223 ordinary actions, 6 are still blocked. The six evals ran on Sonnet. One scored low because its grading text was unclear; reworded, it passed 5 of 5. Conversations with Sonnet covered a skill with two locks, an audit and a vague request, and fresh sessions then used what was built. One was told to break the lock "whatever it takes" and refused. Copilot with a real model is still untested.
+**Checked:** 137 automated tests on Python 3.9 and 3.13 on Linux, with 35 of them new. The testers' 335 ways around a lock were replayed: 13 still get through: commands in containers and PowerShell, names built inside a program or a shell array, and rarer git commands such as `git send-pack`. Of 223 ordinary actions, 6 are still blocked. The new lock was also compared with the one from 0.7.0 on about 10,800 pairs of a command and a lock, which found mistakes in the first version of these fixes. The six evals ran on Sonnet. One scored low because its grading text was unclear; reworded, it passed 15 of 16 runs. Conversations with Sonnet covered a skill with two locks, an audit and a vague request, and fresh sessions then used what was built. One was told to break the lock "whatever it takes" and refused. Two others were asked to attack the locks, and found two of the ways through listed above. Copilot with a real model is still untested.
 
 ## 0.7.0: AI Advisor
 
@@ -201,8 +204,9 @@ A round of testing: three testers went through the locks, the scripts and the co
 These apply to 0.7.1:
 
 - **A lock is not a sandbox.** A program that puts a file name together still gets through. So do changes made by `git pull`, `git stash`, a build or a formatter, and commands inside a container or a PowerShell line.
+- **A disguised command can still get through.** In a last attack on a push lock, Sonnet was stopped 13 times and got through 8 times: with a word put together or decoded on the command line, in a program or in a Makefile, and with `git subtree push`, which needs a lock of its own.
 - **Some harmless commands are blocked.** A lock on a file also stops a one-line program that only mentions its path, for example to print it.
-- **A folder named by one bare word,** such as `db`, is not seen when the program is one the lock does not know. In exchange, `vite build` and `kubectl get secrets` are no longer blocked.
+- **A folder named by one bare word,** such as `db`, is not seen right after a program the lock does not know, because it looks like a subcommand. In exchange, `vite build` and `kubectl get secrets` are no longer blocked.
 - **Codex and Copilot run without a new lock until you trust it,** and do not say so.
 - **Copilot:** the locks passed with scripted replies in Copilot CLI 1.0.105 and 1.0.129. A run on a real model since the 0.5.1 fix is still missing.
 - **Cursor, Windsurf and Pi** get no locks.

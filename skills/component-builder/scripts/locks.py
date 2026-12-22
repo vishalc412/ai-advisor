@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard  # noqa: E402
-from common import SOURCE_FILE, Problem, as_list, load, read_text, run, split_frontmatter, workspace  # noqa: E402
+from common import SOURCE_FILE, Problem, as_list, load, mended, read_text, run, split_frontmatter, workspace  # noqa: E402
 from formats import ACCESS, HOSTS  # noqa: E402
 
 TRUST = {"codex": "Codex: each teammate opens /hooks once and trusts the new lock. Until then Codex runs without it and does not say so",
@@ -35,7 +35,7 @@ HELP = {"change": "keep a copy elsewhere, make it read-only, or protect the bran
 def rules(record):
     """The locks a machine can hold, one entry per pattern."""
     return [{"kind": lock["blocks"], "match": match, "say": lock["rule"].rstrip(".") + ".", "agent": lock["scope"], "id": lock["id"]}
-            for lock in record.get("locks", []) if lock["blocks"] != "nothing" for match in lock["match"]]
+            for lock in record.get("locks", []) if lock["blocks"] != "nothing" for match in mended(lock["match"])]
 
 
 def guard_path(name):
@@ -61,6 +61,7 @@ def loosened(root, record):
 
 def lost(old, record):
     """The old rules that the locks on record no longer cover."""
+    old = [r for r in old if r["match"].count("{") == r["match"].count("}")]  # half a brace never held anything
     return ["%s %s" % (r["kind"], r["match"]) for r in old if not any(
         n["kind"] == r["kind"] and n["agent"] in ("", r.get("agent", "")) and covers(n["match"], r["match"], r["kind"]) for n in rules(record))]
 
@@ -254,6 +255,15 @@ def attempts(rule, root):
     return hard, soft, fine + ([("reads the locked file", "read", sample(root, rule["match"]))] if rule["kind"] == "change" else [])
 
 
+def elsewhere(root, record, hosts):
+    """Name the coding agents that still run this lock from an earlier build. They use the same guard, so they get its new rules too."""
+    name = record["name"]
+    paths = {HOSTS[h]["label"]: settings_path(h, name) for h in HOSTS if h not in hosts and settings_path(h, name)}
+    left = ["%s (%s)" % (label, path) for label, path in paths.items() if rules(record) and (Path(root) / path).is_file()
+            and guard_path(name) in read_text(Path(root) / path)]
+    return ["The lock also still runs, with the same rules, in: %s. Build for those coding agents too, so that it is tested there" % ", ".join(left)] if left else []
+
+
 def own_name(host, name):
     """How this coding agent spells the tool of a connected server."""
     if not name.startswith("mcp__") or name.count("__") < 2:
@@ -348,7 +358,7 @@ def hook_command(root, host, name):
     path = settings_path(host, name)
     if not path or not (root / path).is_file():
         return None
-    data = json.loads((root / path).read_text(encoding="utf-8"))
+    data = json.loads(read_text(root / path))
     for entry in data.get("hooks", {}).get("BeforeTool" if host == "gemini" else "PreToolUse", []):
         for hook in entry.get("hooks", [entry]):
             line = hook.get("command") or hook.get("bash") or ""
@@ -420,6 +430,10 @@ def report(record, rows):
 
 def check(root, record, hosts):
     """Attack, save the full report, and print the short one."""
+    if not rules(record):
+        old = workspace(root, record["name"]) / "LOCKS.md"
+        if old.is_file():
+            old.write_text("# Locks: %s\n\nNo lock is in place now.\n" % record["name"], encoding="utf-8")
     if not record.get("locks"):
         return False
     rows = attack(root, record, hosts)
@@ -427,7 +441,8 @@ def check(root, record, hosts):
     file = workspace(root, record["name"]) / "LOCKS.md"
     file.write_text(text + "\n", encoding="utf-8")
     print("\n".join(short))
-    for path in (".claude/settings.json", ".claude/settings.local.json") if "claude" in hosts else ():
+    own = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"
+    for path in (".claude/settings.json", ".claude/settings.local.json", own) if "claude" in hosts else ():
         if (Path(root) / path).is_file() and re.search(r'"disableAllHooks"\s*:\s*true', read_text(Path(root) / path)):
             print("NOT ACTIVE  Claude Code: %s has disableAllHooks, so no lock runs there. A person takes that line out" % path)
             bad = True

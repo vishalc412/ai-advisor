@@ -156,9 +156,20 @@ def instruction_files(root, name, text, patterns, hosts):
         if host in hosts:  # it reads the text from its new place
             shared.setdefault(path, []).append((name, None))
         else:
-            shared.setdefault(path, []).append((name, text))
+            shared.setdefault(path, []).append((name, limited(text, patterns)))
             notes.append("%s still holds this text from an earlier build, so it was brought up to date too" % path)
     return whole, shared, notes
+
+
+def limited(text, patterns):
+    """For a file that is always loaded: say in words which files the text is about."""
+    return "_Applies only to: %s_\n\n%s" % (", ".join("`%s`" % p for p in patterns), text) if patterns else text
+
+
+def sections(file):
+    """The names of the components that have text in this shared file."""
+    text = read_text(file) if file.is_file() else ""
+    return {n for n in re.findall(r"<!-- (?:%s):([\w-]+):start -->" % "|".join(("ai-advisor", *OLD_NAMES)), text)} - {"shared-instructions"}
 
 
 def placed(root, name, text, patterns, hosts):
@@ -177,7 +188,7 @@ def placed(root, name, text, patterns, hosts):
         if left:
             notes.append("%s: cannot limit instructions to some files here, so they load every time" %
                          ", ".join(HOSTS[h]["label"] for h in hosts if h in left))
-            text = "_Applies only to: %s_\n\n%s" % (", ".join("`%s`" % p for p in patterns), text)
+            text = limited(text, patterns)
     if not left:
         return whole, shared, notes
     has = {f: (Path(root) / f).is_file() for f in ("AGENTS.md", "CLAUDE.md")}
