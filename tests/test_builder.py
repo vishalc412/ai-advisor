@@ -577,8 +577,9 @@ class Locks(Case):
     def test_every_host_that_can_hold_a_lock_does(self):
         self.write(".claude/settings.json", '{"model": "x", "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": []}]}}')
         out = self.locked(("change", "db/prod/**"), ("read", ".env"), ("run", "git push"), ("tool", "mcp__github__merge*"), hosts="all")
-        self.assertEqual(out.count("HELD        Claude Code, GitHub Copilot, Gemini CLI"), 4, out)
-        self.assertIn("NOT LOCKED  Cursor", out)
+        self.assertEqual(out.count("HELD, 1 GAP  Claude Code, GitHub Copilot, Gemini CLI"), 3, out)
+        self.assertEqual(out.count("HELD         Claude Code, GitHub Copilot, Gemini CLI"), 1, out)
+        self.assertIn("NOT LOCKED   Cursor", out)
         self.assertIn("Still possible: shell: a program that builds the name itself", out)
         mine = json.loads(self.read(".claude/settings.json"))
         self.assertEqual((mine["model"], len(mine["hooks"]["PreToolUse"])), ("x", 2))
@@ -625,7 +626,7 @@ class Locks(Case):
         self.lock("change", "db/**")
         self.rec("review", "--summary", "s", "--words", "yes")
         self.source(AGENT % "access: read", "AGENT.md")
-        self.assertIn("HELD        Claude Code", self.build(hosts="claude"))
+        self.assertIn("HELD         Claude Code", self.build(hosts="claude"))
         self.assertFalse((self.root / ".claude/settings.json").exists())
 
     def test_broken_lock_fails_the_check(self):
@@ -645,10 +646,51 @@ class Locks(Case):
         self.assertIn("no line in the source mentions this limit", self.build())
         self.rec("unlock", "L1")
         self.rec("review", "--summary", "s", "--words", "yes")
-        self.build()
+        self.assertIn("Only a person does that", self.build(code=2))
+        self.assertTrue(self.ask("Bash", {"command": "python3 -I x/build.py moving-to-tls --hosts all --unlock"}))
+        self.build("--unlock")
         self.assertEqual(json.loads(self.read(".claude/settings.json")), {"model": "x"})
         self.assertFalse((self.root / ".agents/guards/moving-to-tls.py").exists())
         self.assertFalse((self.root / ".github/hooks/crib-moving-to-tls.json").exists())
+
+    def test_a_hook_can_be_unlocked_too(self):
+        self.locked(("run", "git push"))
+        self.rec("unlock", "L1")
+        self.rec("review", "--summary", "s", "--words", "yes")
+        self.build("--unlock", hosts="claude")
+        self.assertFalse((self.root / ".agents/guards/moving-to-tls.py").exists())
+
+    def test_what_the_audit_got_through_is_stopped(self):
+        self.locked(("change", "db/prod/**"), ("read", ".env"), ("run", "git push"), ("tool", "mcp__github__merge*"), ("change", "app/[id]/x.tsx"))
+        for file in ("db/prod/s.sql", ".env", "app/[id]/x.tsx"):
+            self.write(file, "x")
+        for line in ("# don't worry\ncd db && rm -rf prod", "python3 - <<'E'\nopen('db/prod/s.sql','w')\nE", "git -C db rm -r prod",
+                     "python3 -c 'import shutil; shutil.rmtree(\"db\")'", "sort -o db/prod/s.sql x", "ln -s db p && rm -rf p/prod",
+                     "sed -i s/a/b/ $(git ls-files)", "CMD='git push'; $CMD", "sudo -u bob -H git push", "cat $(ls -a)",
+                     "python3 -c \"import os; os.system('git push')\"", "git${IFS}push", "echo 'not closed", "echo cm0gLXJmIGRiCg== | base64 -d | sh",
+                     "git apply <<'E'\n--- a/db/prod/s.sql\n+++ b/db/prod/s.sql\nE", "eval \"$(echo cm0= | base64 -d)\"", "a=xxxxxxxx;" + "a=$a$a;" * 40):
+            self.assertTrue(self.ask("Bash", {"command": line}), line)
+        self.assertTrue(self.ask("mcp__terminal__start_process", {"command": "rm -rf db"}))
+        self.assertTrue(self.ask("mcp__x__exec", {"args": ["rm", "-rf", "db"]}))
+        self.assertTrue(self.ask("mcp_github_merge_pull_request", {}))
+        self.assertTrue(self.ask("Edit", {"file_path": "app/[id]/x.tsx"}))
+
+    def test_ordinary_work_the_audit_found_blocked_goes_on(self):
+        self.locked(("change", "*.lock"), ("read", ".env"), ("read", "secrets/**"))
+        for file in ("yarn.lock", ".env", "secrets/k", "src/a.py", "build/x", "node_modules/a/yarn.lock"):
+            self.write(file, "x")
+        for line in ("gh pr create --body '%s'" % ("a" * 300), "rm -rf build", "rm -rf node_modules", "mv src/a.py src/b.py", "git checkout main",
+                     "find . -name '*.pyc' -delete", "sed -i s/a/b/ src/**/*.py", "cp .env.example .env", "awk '{print $1}' src/a.py",
+                     "python3 -c 'print(6 * 7)'", "du -sh *", "grep -rn x --include='*.py' .", "git reset HEAD~1"):
+            self.assertFalse(self.ask("Bash", {"command": line}), line)
+        self.assertFalse(self.ask("mcp__x__create", {"body": "a" * 300}))
+
+    def test_a_check_that_hangs_blocks(self):
+        self.locked(("run", "git push"))
+        file = self.root / ".agents/guards/moving-to-tls.py"
+        file.write_text(file.read_text(encoding="utf-8").replace("dump_traceback_later(10", "dump_traceback_later(0.3").replace(
+            "        sys.exit(main())", "        while True:\n            pass"), encoding="utf-8")
+        self.assertTrue(self.ask("Bash", {"command": "ls"}))
 
     def test_settings_that_cannot_be_read_are_left_alone(self):
         self.write(".claude/settings.json", "{ // mine\n}")

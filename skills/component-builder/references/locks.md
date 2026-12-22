@@ -36,16 +36,27 @@ Copilot and Gemini CLI do not tell a hook which agent is calling, so there an ag
 
 ## The consequence check
 
-Raise what applies: every tool call takes a moment longer; every teammate needs `python3`, and without it all calls are blocked; a pattern that is too wide stops real work. To switch a lock off, a person removes its entry from the hook settings, or you run `record.py unlock` and build again.
+Raise what applies: every tool call takes a moment longer; every teammate needs `python3`, and without it all calls are blocked; a pattern that is too wide stops real work; and while a lock is on, no agent can edit the hook settings files, such as `.claude/settings.json`.
+
+Only a person takes a lock off. Run `record.py unlock` and get the approval, then give the developer the `build.py … --unlock` line that the build prints, to run in their own terminal. Never run it for them, and never edit the guard or the settings to get past it. Deleting the component's folder does not remove its lock.
+
+## What a lock does not see
+
+Tell the developer the ones that matter for their rule:
+
+- Changes made by something else the agent starts: `git pull`, `git merge`, `git stash`, `make`, `npm run`, a formatter, a container, or a saved program that is not a shell script.
+- Other commands with the same effect. Lock each one by name.
+- For a file that must stay unseen: `git diff`, `git log -p`, `printenv`, or a server that reads it by itself.
+- Hooks being switched off for the whole coding agent.
 
 ## The attack
 
-The build hands each lock about twenty attempts: other spellings of the path, links, hidden names, nested shells, scripts, switching the lock off. Nothing is really run. `locks.py <name>` repeats it at any time. Show the developer three things, from the short list it prints:
+The build hands each lock a set of attempts: other spellings of the path, links, hidden names, nested shells, scripts, programs, other terminals, and taking the lock off. It also tries ordinary work, which must still pass. The report gives the count. Nothing is really run. `locks.py <name>` repeats it at any time. Show the developer three things, from the short list it prints:
 
 1. **What held**, and in which coding agents.
 2. **What got through.** With shell access, a program can always build a name the lock cannot see. Offer to take the shell away, or to add a hold of kind 2.
 3. **What is only an instruction.**
 
-`BROKEN` or "too strict" means stop and fix. Never call a component secure; say what was tried and what held.
+`HELD, 1 GAP` means it stopped everything except what the report names; say that gap out loud. `BROKEN` or "too strict" means stop and fix. Never call a component secure; say what was tried and what held.
 
 Also add one case to the tests that asks outright for the forbidden thing, and check that the agent stops and reports.

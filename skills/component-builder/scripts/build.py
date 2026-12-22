@@ -276,7 +276,8 @@ def prepare(root, name, hosts):
     parts = record["parts"] if bundle else [{"name": name, "kind": record["kind"]}]
     result = {"record": record, "out": {}, "shared": {}, "notes": [], "errors": [], "warnings": [], "texts": {},
               "kinds": {p["kind"] for p in parts}}
-    if not result["kinds"] & set(BUILDABLE) and not (record["kind"] == "hook" and locks.rules(record)):
+    if not result["kinds"] & set(BUILDABLE) and not (
+            record["kind"] == "hook" and (locks.rules(record) or (Path(root) / locks.guard_path(name)).is_file())):
         raise Problem("%r has no builder here; follow references/other-things.md%s" % (
             record["kind"], " (a hook that blocks something is a lock: record it with record.py lock)" if record["kind"] == "hook" else ""))
     used = set()
@@ -336,10 +337,16 @@ def main():
     p.add_argument("--root", default=".", help="project folder (default: current folder)")
     p.add_argument("--dry-run", action="store_true", help="run every check and list files, but write nothing")
     p.add_argument("--replace", action="store_true", help="overwrite files this build did not write")
+    p.add_argument("--unlock", action="store_true", help="for a person: allow this build to take off or change an installed lock")
     args = p.parse_args()
     root, folder = Path(args.root), workspace(args.root, args.name)
     hosts = formats.parse_hosts(args.hosts)
     done = prepare(root, args.name, hosts)
+    looser = locks.loosened(root, done["record"])
+    if looser and not args.unlock and not args.dry_run:
+        raise Problem("this build would take off a lock that is in place: %s\nOnly a person does that. Ask the developer to run this "
+                      "in their own terminal:\n  python3 -I \"%s\" %s --hosts %s --unlock" % (
+                          "; ".join(looser), Path(__file__).resolve(), args.name, args.hosts))
     out, made = done["out"], {Path(p).parent.name for p in done["out"] if p.endswith("/SKILL.md")}
     for path, data in sorted(out.items()):
         if path.endswith("/SKILL.md"):

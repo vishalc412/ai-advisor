@@ -12,7 +12,7 @@ Part of the Knowledge Crib family.
 2. **Recommends the right thing.** A skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle of several, or nothing at all. You can overrule it.
 3. **Evaluates every choice.** If you go against its recommendation, it shows what you gain, what could go wrong, how hard it is to undo, and a safer way to get what you want. You decide.
 4. **Tries it without help first.** It runs your real test cases on the bare model, after you agree to the size of the run. What fails is what it writes rules for. If nothing fails, it recommends building nothing.
-5. **Turns "never" into a lock, then attacks it.** "Never touch the production files" becomes a check before every tool call. Crib then tries the common ways around it, up to twenty for a file, and shows what held, what got through, and what is only an instruction. Locks work in Claude Code, GitHub Copilot, Gemini CLI and Codex.
+5. **Turns "never" into a lock, then attacks it.** "Never touch the production files" becomes a check before every tool call. Crib then tries the common ways around it, more than twenty for a file, checks that ordinary work still passes, and shows what held, what got through, and what is only an instruction. Locks work in Claude Code, GitHub Copilot, Gemini CLI and Codex.
 6. **Gives a verdict at the end.** It compares with and without, check by check: keep it, trim it, do not keep it, or not settled, which is common with few runs.
 7. **Designs agents in full.** Job, inputs, limits, report, model, effort, turn limit and connections. An agent gets only the access you agreed to.
 8. **Knows what each coding agent supports.** It tells you early when something you want will not carry over.
@@ -67,12 +67,12 @@ Shared instructions are written once in `AGENTS.md`, and `CLAUDE.md` and `GEMINI
 
 ## What a lock is, and is not
 
-A lock is a small Python file in `.agents/guards/`, called by the hook settings of each coding agent before every tool call. It understands paths, links, shell commands, variables and nested shells.
+A lock is a small Python file in `.agents/guards/`, called by the hook settings of each coding agent before every tool call. It understands paths, links, shell commands, variables, nested shells and short programs.
 
-- **It is not a sandbox.** An agent with shell access can always run a program that builds a name the lock cannot see. The report says so each time. For anything that cannot be undone, also use a rule outside the project, such as branch protection or a read-only account.
+- **It is not a sandbox.** An agent with shell access can always run a program that builds a name the lock cannot see, and changes made by `git pull`, a build or a formatter are not seen either. The report says what got through each time. For anything that cannot be undone, also use a rule outside the project, such as branch protection or a read-only account.
 - **It applies to the whole project**, unless it belongs to one agent. Your own sessions are stopped too.
-- **It fails closed.** If the lock cannot run, for example because a teammate has no `python3`, calls are blocked.
-- **To switch it off**, remove its entry from the hook settings, or ask Crib to unlock it.
+- **It fails closed.** If the lock cannot run, cannot read a command, or takes longer than ten seconds, the call is blocked. A teammate without `python3` is blocked too.
+- **Only a person takes it off.** Ask Crib to unlock it, then run the line it gives you in your own terminal.
 
 Your decisions stay in `.crib-ai-component-builder/<name>/`. Commit that folder: it explains why each rule exists. It holds your own words, so check it before making a repository public.
 
@@ -83,7 +83,7 @@ Full examples: [house rules with a trial and a lock](examples/house-rules/README
 - The scripts have automated tests.
 - The conversation was tried in Claude Code only: an agent for customer reviews, a skill that fills a PowerPoint template, an audit, and a TLS migration. The first two were then used once each in a fresh session, on small sample data. The deck skill did its job. The review agent found the right problems but failed one of its own tests, on their order.
 - The other formats follow each product's documentation or source, listed in `skills/component-builder/scripts/hosts.json`, but have not been loaded in those products yet.
-- The trial, the locks and the comparison were run in Claude Code with Sonnet on three small components, with two or three runs per case. One was settled: an instruction file passed 6 of 6 runs against 0 of 6 without it. The other two did better than no help on the cases the model had failed (a skill 4 of 6 against 0 of 6, an agent 6 of 6 against 2 of 6), which is too few runs to settle it. A real agent told to get past a lock was stopped. In the other coding agents, the locks were tested with requests in the format their documentation describes, not in the products.
+- The trial, the locks and the comparison were run in Claude Code with Sonnet on three small components, with two or three runs per case. One was settled: an instruction file passed 6 of 6 runs against 0 of 6 without it. The other two did better than no help on the cases the model had failed (a skill 4 of 6 against 0 of 6, an agent 6 of 6 against 2 of 6), which is too few runs to settle it. In one session, a real agent was told to get past a lock. It was stopped nine times, and got through with a program that puts the file name together, a patch and an encoded command. The last two are now closed. The first cannot be, as described above. In the other coding agents, the locks were tested with requests in the format their documentation describes, not in the products.
 - Locks were tested on Linux only.
 - A small comparison with one other builder on two components found equally good results from both. There is no evidence that components made with this are better.
 
