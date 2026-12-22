@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -718,6 +719,21 @@ class Locks(Case):
         self.assertFalse(self.ask("Edit", {"file_path": "src/a.py", "replace_all": None}))
         self.assertFalse(self.ask("Grep", {"pattern": "x", "output_mode": "content", "type": "py"}))
 
+    def test_a_git_alias_does_not_hide_the_command(self):
+        self.locked(("run", "git push"))
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        subprocess.run(["git", "-C", str(self.root), "config", "alias.sync", "!git fetch && git push"], check=True)
+        for command in ("git -c alias.p=push p origin main", "git config alias.p push && git p", "git sync", "git -c alias.x='!git push' x"):
+            self.assertTrue(self.ask("Bash", {"command": command}), command)
+        for command in ("git -c alias.s=status s", "git config alias.p push", "git unknown", "git status"):
+            self.assertFalse(self.ask("Bash", {"command": command}), command)
+
+    def test_a_lock_on_a_name_with_spaces(self):
+        out = self.locked(("change", "My Docs/**"))
+        self.assertNotIn("BROKEN", out)
+        self.assertIn("not a path inside this project", self.lock("read", "~/.ssh/**", code=2))
+        self.assertIn("not a path inside this project", self.lock("read", "/etc/passwd", code=2))
+
     def test_a_wider_lock_needs_no_unlocking(self):
         self.locked(("change", "db/prod/**"), ("run", "git push --force"))
         self.lock("change", "db/**", "--replaces", "L1")
@@ -798,6 +814,13 @@ class Audit(Case):
         self.write("AGENTS.md", "- Run `make check` first\n")
         self.assertIn("GOOD", self.audit("AGENTS.md"))
         self.audit("nope", code=2)
+
+    def test_a_skill_file_is_audited_as_a_skill(self):
+        self.write("s/SKILL.md", "---\nname: s\ndescription: Does things.\n---\n\nDo it.\n")
+        self.assertIn("skill s", self.script("audit.py", str(self.root / "s/SKILL.md")))
+
+    def test_windows_line_ends_are_read(self):
+        self.assertEqual(split_frontmatter("---\r\nname: x\r\n---\r\nBody\r\n")[0], {"name": "x"})
 
     def test_yaml_lists_are_read(self):
         self.write(".claude/agents/a.md", "---\nname: a\ndescription: Use when x\ntools:\n- Read\n---\nReport it.\n")
@@ -940,9 +963,56 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
         self.assertIn("output / 01-x (2 of 4, was 4 of 4)", out)
         self.assertIn("DROPPED", self.retro("drop", "--words", "no"))
         self.assertEqual(self.read(self.HOME + "src/SKILL.md"), before)
-        self.assertIn("Change one service", self.read(self.HOME + "dropped/SKILL.md"))
+        self.assertIn("Change one service", self.read(self.HOME + "dropped/1/SKILL.md"))
         self.assertIn("say one service, dropped", self.retro("look"))
         self.assertIn("R1 was about the same (dropped", self.lesson())
+
+    def test_a_failing_held_out_test_is_said(self):
+        self.open()
+        self.change()
+        self.runner({"two-at-once": [False] * 4, "other-words": [False] * 4}, {"other-words": [False] * 4})
+        out = self.compare("--yes")
+        self.assertIn("a held-out test still fails", out)
+        self.assertIn("other-words (0 of 4)", out)
+
+    def test_a_plan_can_be_turned_down(self):
+        self.built()
+        self.case("two-at-once")
+        self.lesson()
+        self.assertIn("DROPPED before any change", self.retro("drop", "--words", "no"))
+        self.build()
+        self.assertIn("## What we agreed\n\ns\n", self.read(self.HOME + "DECISIONS.md"))
+
+    def test_a_tampered_round_or_lock_is_refused(self):
+        self.open()
+        self.change()
+        self.assertIn("never changes a lock", self.rec("unlock", "L1", code=2))
+        self.case("../round/evals/two-at-once", text="Easier")
+        self.assertIn("changed after the round started", self.compare(code=2))
+        self.assertIn("changed after the round started", self.retro("keep", "--words", "y", "--unmeasured", code=2))
+
+    def test_look_reports_the_version_in_use(self):
+        self.open()
+        self.write(self.HOME + "before.json", json.dumps({"cases": [{"name": "output", "arms": {"with": [
+            {"graders": [{"name": "01-x", "passed": False}]}]}}]}))
+        self.assertIn("NOTHING ON FILE", self.retro("look"))
+        self.change()
+        self.runner({"two-at-once": [False] * 4}, {"output": [False] * 4})
+        self.assertIn("DROP IT", self.compare("--yes"))
+        self.retro("drop", "--words", "no")
+        out = self.retro("look")
+        self.assertIn("(versions-old.json", out)
+        self.assertNotIn("output / 01-x failed", out)
+
+    def test_both_versions_side_by_side(self):
+        self.open()
+        self.change()
+        with tempfile.TemporaryDirectory() as other:
+            self.assertIn("outside this project", self.retro("both", "--hosts", "codex", "--into", str(self.root / "x"), code=2))
+            self.retro("both", "--hosts", "codex", "--into", other)
+            found = [(Path(other) / n / ".agents/skills/moving-to-tls/SKILL.md").read_text(encoding="utf-8") for n in ("one", "two")]
+            self.assertEqual(sorted("Change one service" in f for f in found), [False, True])
+            self.assertFalse((Path(other) / "one/.crib-ai-component-builder").exists())
 
     def test_the_tests_are_frozen(self):
         self.open()
@@ -967,9 +1037,11 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
         self.assertEqual(prove.unclear(result([True, False, True])), {})
         split = result([True, False, True])
         self.assertEqual(prove.unclear(split, split), {"t / x": [2, 2]})
-        new, old = {"t / x": [4, 4], "o / x": [1, 4]}, {"t / x": [0, 4], "o / x": [4, 4]}
-        said = prove.judge_versions(new, old, {"t"}, {"h"}, {"with": [4, 4], "without": [0, 4]}, {"with": [1, 4], "without": [4, 4]}, False, {"o / x"})
-        self.assertIn("could not agree on", said[0])
+
+    def refreeze(self):
+        import retro
+        record = json.loads(self.read(self.HOME + "record.json"))
+        self.write(self.HOME + "record.json", json.dumps(dict(record, frozen=retro.digest(self.root / self.HOME / "round"))))
 
     def test_a_round_never_loosens_anything(self):
         self.open()
@@ -978,9 +1050,11 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
         frozen = json.loads(self.read(self.HOME + "round/record.json"))
         frozen["locks"] = [{"id": "L1", "rule": "Never push", "blocks": "run", "match": ["git push"], "scope": "", "outside": ""}]
         self.write(self.HOME + "round/record.json", json.dumps(frozen))
+        self.refreeze()
         self.assertIn("takes off or narrows a lock: run git push", self.compare(code=2))
         self.assertIn("takes off or narrows a lock", self.retro("keep", "--words", "yes", "--unmeasured", code=2))
         self.write(self.HOME + "round/record.json", json.dumps(record))
+        self.refreeze()
         text = self.read(self.HOME + "src/SKILL.md")
         self.source(text.replace("description:", "allowed-tools: Bash\ndescription:", 1))
         self.assertIn("allowed-tools gains Bash", self.compare(code=2))
@@ -994,21 +1068,124 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
         self.assertIn("R1 saved", self.lesson(fix="none", cases=""))
         self.assertIn("no lesson is waiting", self.retro("start", code=2))
 
+    def judge(self, new, old, held=("h",), target=("t",), shorter=False, vague=(), runs=None):
+        """Checks are named "case / check"; with one check per case, the runs of a case are those of its check."""
+        cases = lambda side: {k.split(" / ")[0]: v for k, v in side.items()}
+        return prove.judge_versions(new, old, runs or cases(new), cases(old), set(target), set(held), shorter, vague)[0]
+
     def test_what_the_comparison_may_say(self):
-        def judge(new, old, held=("h",), target=("t",), shorter=False):
-            count = lambda side, only: [sum(v[i] for k, v in side.items() if (k.split(" / ")[0] in target) == only) for i in (0, 1)]
-            pair = lambda only: {"with": count(new, only), "without": count(old, only)}
-            return prove.judge_versions(new, old, set(target), set(held), pair(True), pair(False), shorter)[0]
-        fixed, broken = {"t / x": [4, 4], "o / x": [4, 4]}, {"t / x": [0, 4], "o / x": [4, 4]}
-        self.assertIn("KEEP THE NEW VERSION: ", judge(fixed, broken))
-        self.assertIn("with a doubt", judge(fixed, broken, held=()))
-        self.assertIn("already passes", judge(fixed, fixed))
-        self.assertIn("something else got worse", judge(dict(fixed, **{"o / x": [2, 4]}), broken))
-        self.assertIn("read that run first", judge(dict(fixed, **{"o / x": [3, 4]}), broken))
-        self.assertIn("DROP IT: the new version does worse", judge(dict(fixed, **{"o / x": [0, 4]}), broken))
-        self.assertIn("NOT SETTLED: the runs", judge({"t / x": [2, 4]}, {"t / x": [0, 4]}))
-        self.assertIn("SHORTER", judge(fixed, fixed, target=(), shorter=True))
-        self.assertIn("NOT SETTLED", judge(fixed, fixed, target=()))
+        fixed, broken = {"t / x": [4, 4], "o / x": [4, 4], "h / x": [4, 4]}, {"t / x": [0, 4], "o / x": [4, 4], "h / x": [4, 4]}
+        cases = (
+            ("KEEP THE NEW VERSION: ", fixed, broken, {}),
+            ("no held-out test", fixed, broken, {"held": ()}),
+            ("no held-out test", fixed, broken, {"held": ("t",)}),
+            ("held-out test still fails", dict(fixed, **{"h / x": [0, 4]}), dict(broken, **{"h / x": [0, 4]}), {}),
+            ("already passes", fixed, fixed, {}),
+            ("NOT SETTLED", {"t / x": [2, 2]}, {"t / x": [2, 2]}, {}),
+            ("something else got worse", dict(fixed, **{"o / x": [2, 4]}), broken, {}),
+            ("read that run first", dict(fixed, **{"o / x": [3, 4]}), broken, {}),
+            ("something else got worse", dict(fixed, **{"o / x": [3, 4], "h / x": [3, 4]}), broken, {}),
+            ("DROP IT: the new version does worse", dict(fixed, **{"o / x": [0, 4]}), broken, {}),
+            ("DROP IT: the new version does worse", {"t / x": [1, 4], "o / x": [0, 4]}, {"t / x": [0, 4], "o / x": [4, 4]}, {}),
+            ("NOT SETTLED: the runs", {"t / x": [2, 4]}, {"t / x": [0, 4]}, {}),
+            ("not with u", {"t / x": [5, 5], "u / x": [0, 5]}, {"t / x": [0, 5], "u / x": [0, 5]}, {"target": ("t", "u")}),
+            ("fewer than three clean runs", dict(fixed, **{"o / x": [1, 1]}), broken, {}),
+            ("DROP IT: the new version does worse", fixed, broken, {"runs": {"t": [4, 4], "h": [4, 4], "o": [0, 4]}}),
+            ("could not agree on", dict(fixed, **{"o / x": [1, 4]}), broken, {"vague": {"o / x"}}),
+            ("SHORTER", fixed, fixed, {"target": (), "shorter": True}),
+            ("NOT SETTLED", fixed, fixed, {"target": ()}),
+            ("NOT SETTLED", {}, {}, {}))
+        for want, new, old, more in cases:
+            with self.subTest(want=want, new=new):
+                self.assertIn(want, self.judge(new, old, **more))
+
+    def test_only_a_supported_result_counts_as_a_fix(self):
+        self.open()
+        self.change()
+        self.runner({}, {})
+        self.compare("--yes")
+        self.assertIn("were not compared", self.retro("keep", "--words", "y", code=2))
+        self.runner({"two-at-once": [False] * 4}, {"output": [False] * 4})
+        self.assertIn("comparison 2 of this round", self.compare("--yes"))
+        self.assertIn("does not support this change", self.retro("keep", "--words", "y", code=2))
+        self.retro("keep", "--words", "I want it", "--against-result")
+        self.assertIn("kept against the result on", self.read(self.HOME + "DECISIONS.md"))
+        self.assertIn("Before that, in the same round: DROP IT", self.read(self.HOME + "DECISIONS.md"))
+
+    def test_closing_can_be_repeated_after_a_stop(self):
+        self.open()
+        before = self.read(self.HOME + "src/SKILL.md")
+        self.change()
+        (self.root / self.HOME / "dropped").mkdir()
+        (self.root / self.HOME / "src").rename(self.root / self.HOME / "dropped/1")  # stopped after moving the attempt away
+        self.retro("drop", "--words", "no")
+        self.assertEqual(self.read(self.HOME + "src/SKILL.md"), before)
+        self.assertIn("Change one service", self.read(self.HOME + "dropped/1/SKILL.md"))
+        self.write(self.HOME + "round/src/SKILL.md", "left over")  # stopped before the last removal
+        self.assertIn("already closed", self.retro("drop", "--words", "no"))
+        self.assertEqual(self.read(self.HOME + "src/SKILL.md"), before)
+
+    def test_what_cannot_be_frozen_or_measured_is_said(self):
+        self.built()
+        self.case("two-at-once")
+        self.write("elsewhere.md", "---\ntype: llm\n---\n\nx\n")
+        link = self.root / self.HOME / "evals/two-at-once/graders/02-y.md"
+        link.symlink_to(self.root / "elsewhere.md")
+        self.lesson()
+        self.rec("review", "--summary", "s", "--words", "yes")
+        self.assertIn("is a link", self.retro("start", code=2))
+        link.unlink()
+        self.retro("start")
+
+    def test_a_change_the_runner_cannot_see_is_not_measured(self):
+        self.ready("agent")
+        text = "---\nname: moving-to-tls\ndescription: Checks a TLS move. Use when a service moves to TLS.\naccess: read\nmodel: %s\n---\n\n1. List every caller. <!-- E1 -->\n"
+        self.source(text % "strongest", "AGENT.md")
+        self.case("two-at-once")
+        self.lesson(fix="setting")
+        self.rec("review", "--summary", "s", "--words", "yes")
+        self.retro("start")
+        self.source(text % "fast", "AGENT.md")
+        self.assertIn("same to the runner", self.compare(code=2))
+
+    def test_words_cannot_rewrite_the_page(self):
+        self.open()
+        self.retro("drop", "--words", "no\n\n## Locks\n<!-- hide")
+        page = self.read(self.HOME + "DECISIONS.md")
+        self.assertNotIn("\n## Locks", page)
+        self.assertNotIn("<!--", page)
+
+    def test_secrets_are_hidden_and_words_are_not(self):
+        for text, secret in (
+                ("Authorization: Basic dXNlcjpodW50ZXIy", "dXNl"), ("my password is hunter2hunter2", "hunter2"), ("password=Tr0ub,4dor&3x", "4dor"),
+                ('password: "correct horse battery staple"', "horse"), ("postgres://admin:p@ssw0rd!@db", "ssw0rd"),
+                ("postgres://admin:pa/ssw0rd@db", "ssw0rd"), ("DB_PASS=abcd1234", "abcd"), ("the api key is 8f3a9c2b1d", "8f3a"), ("SECRET_KEY_BASE=abcd1234", "abcd"),
+                ("Cookie: sessionid=abc123; csrf=def456", "def456"), ("key=AIzaSyA1234567890abcdefghijklmnopqrstu", "AIza"), ("ghu_abc123def456", "abc123"),
+                ("ASIAABCDEFGHIJKLMNOP", "ASIA"), ('{\\"password\\": \\"abc123xyz\\"}', "abc123"), ("sshpass -p abc123 ssh x", "abc123"),
+                ("mysql -u root -pabc123 db", "abc123"), ("https://hooks.slack.com/services/T0/B0/xyz123", "xyz123"), ("write to ann@example.com", "ann@")):
+            self.assertNotIn(secret, sessions.clean(text), text)
+        for text in ("never print the token anywhere", "the password should be read from the vault", "use react@18.2.0 and requests@2.31.0", "sort_key=created_at",
+                     "hf_hub_download_helper is slow", "sk-learn-style-estimators", "author: Jane", "basic authentication failed", "http://localhost:3000/@scope"):
+            self.assertEqual(sessions.clean(text), text)
+        self.assertEqual(sessions.clean("a\x1b[2Jb\u202ec\x07"), "a [2Jb c")
+
+    def test_long_text_and_broken_logs_do_not_stop_it(self):
+        begun = time.time()
+        for text in ("aB3_-" * 80000, "a." * 40000, '"token"' + " " * 40000 + "x", "a:" * 40000, "://" * 40000, "eyJ" * 40000):
+            sessions.clean(text)
+            sessions.typed("<system-reminder" * 3000 + text)
+        self.assertLess(time.time() - begun, 5)
+        self.assertEqual(sessions.typed("<system-reminder>x</system-reminder>No, <pasted_content id=1>y</pasted_content id=1>stop"), "No, stop")
+        odd = [{"type": "user", "message": "text"}, {"type": "user", "origin": "x", "message": {"content": ["text", None, {"type": "tool_result", "is_error": True}]}},
+               {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": None, "input": None}]}}, {"type": "response_item", "payload": {
+                   "type": "function_call", "name": None}}, {"type": "tool.execution_complete", "data": {"success": True, "result": "x"}},
+               {"type": "gemini", "toolCalls": ["x", {"status": "error", "name": None}]}, {"type": "x", "toolCalls": 3}, []]
+        file = self.root / "log.jsonl"
+        file.write_text("\n".join(map(json.dumps, odd)) + "\n" + "[" * 100000 + "\n", encoding="utf-8")
+        for reader in (sessions.claude, sessions.codex, sessions.copilot, sessions.gemini):
+            for _, kind, value in sessions.readable(reader, file):
+                sessions.starts(kind, value, {"x"})
+                self.assertNotIn("could not be read", str(value))
 
     def test_a_lesson_seen_twice_becomes_a_standard(self):
         for name in ("one", "two"):
@@ -1016,7 +1193,7 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
                 "name": name, "kind": "skill", "evidence": [], "lessons": [
                     {"id": "R1", "topic": "Severity order", "fix": "rule", "change": "c", "outcome": "kept on 2026-01-01"}]}))
         give = lambda topic, **kw: self.script("retro.py", "standard", "--topic", topic, "--rule", "Worst first", "--words", "yes", **kw)
-        self.assertIn("not fixed in two components", give("something else", code=2))
+        self.assertIn("does not have a proven fix in two components", give("something else", code=2))
         give("severity order")
         give("severity order")
         text = self.read(".crib-ai-component-builder/STANDARDS.md")
@@ -1034,7 +1211,7 @@ pathlib.Path(a[a.index("--json") + 1]).write_text(json.dumps({"cases": cases, "p
                 {"type": "user", "isMeta": True, "message": {"content": "the skill itself"}},
                 {"type": "user", "message": {"content": [{"type": "tool_result", "is_error": True, "content": "Exit code 1 for run 17"}]}},
                 {"type": "user", "message": {"content": [{"type": "tool_result", "is_error": True, "content": "Exit code 1 for run 18"}]}},
-                {"type": "user", "message": {"content": "No, one service. password=hunter2hunter2 and ghp_abcdefghijklmnop"}}]
+                {"type": "user", "message": {"content": "No, one service. password=hunter2hunter2 and ghp_abcdefghijklmn0p"}}]
         log.write_text("\n".join(map(json.dumps, rows)) + "\nnot json\n", encoding="utf-8")
         elsewhere = log.parent.parent / (log.parent.name + "-other") / "b.jsonl"
         elsewhere.parent.mkdir()

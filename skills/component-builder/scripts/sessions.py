@@ -15,16 +15,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 STARTERS = {"skill", "agent", "task", "activate_skill", "spawn_agent"}
 LOCKED = re.compile(r"Blocked(?: by a lock this project agreed on \(([\w-]+)\)|: the lock ([\w-]+) )")
 FAILED = re.compile(r"(?:exit(?:ed with)? code:?|completed with exit code) (?!0\b)\d+", re.I)
-SECRETS = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*|\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|glpat|xox[abprs]|npm|hf)[-_][\w-]{10,}|\bAKIA[0-9A-Z]{12,}"
-    r"|\beyJ[\w-]{8,}\.[\w.-]+|(?<=://)[^\s/@:]+:[^\s/@]+(?=@)|\b[\w.+-]+@[\w-]+\.[\w.]+"
-    r"|(?i:(?<=password)|(?<=passwd)|(?<=secret)|(?<=token)|(?<=api_key)|(?<=apikey)|(?<=api-key)|(?<=_key)|(?<=bearer))"
-    r"[\"']?\s*[:= ]\s*[\"']?[^\s\"',;]{6,}", re.S)
+NAMED = r"(?:pass(?:word|wd|phrase|code)?|pwd|secret|token|(?:api|access|secret|private|encryption|signing)[_-]?key|credentials?|auth|session[_-]?id)"
+SECRETS = re.compile(  # every repeat has a limit, so that no text can make this slow
+    r"-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----.*"
+    r"|\b(?:(?:sk|pk|rk|gh[pousr]|github_pat|glpat|xox[abeprs]|npm|hf|shpat)[-_](?=[\w-]{0,200}\d)[\w-]{10,200}|(?:AKIA|ASIA)[0-9A-Z]{12,40}"
+    r"|AIza[\w-]{20,60}|eyJ[\w-]{8,2000}\.[\w.-]{1,2000}|[\w.+-]{1,64}@(?!\d)[\w-]{1,63}(?:\.[\w-]{1,63}){1,5})"
+    r"|(?<=hooks\.slack\.com/services/)\S{1,200}|(?<=://)[^\s/:@\"'<>]{0,100}:(?!\d{1,5}/)[^\s\"'<>]{1,200}@"
+    r"|(?i:\b(?:cookie|authorization)\\?[\"']?\s{0,3}[:=]\s{0,3}[^\n\"']{4,300}"
+    r"|(?<![a-z])" + NAMED + r"(?:[_-]\w{1,20})?\\?[\"']?\s{0,3}[:=]\s{0,3}(?:\\?\"[^\"\n]{1,200}\"?|\\?'[^'\n]{1,200}'?|[^\s\"']{4,200})"
+    r"|\b(?:password|passphrase|passcode|secret|token|key)\s{1,3}(?:is|was|to)\s{1,3}(?=\S{0,100}\d)\S{6,200}"
+    r"|\bsshpass\s{1,3}-p\s{0,3}\S{1,200}|\bmysql\w{0,10}\b[^\n]{0,100}?\s-p\S{1,200})"
+    r"|(?i:\bbearer|\bbasic)\s{1,3}(?=\S{0,200}[\dA-Z=])[\w.+/=~-]{12,2000}", re.S)
+UNSEEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")  # could steer a terminal
 
 
 def clean(text, size=220):
     """One short line without the secrets it can recognise. It cannot recognise all of them."""
-    text = re.sub(r"\s+", " ", SECRETS.sub(" (hidden)", str(text))).strip()
+    text = SECRETS.sub("(hidden)", UNSEEN.sub(" ", str(text)[:4000]))
+    text = " ".join(text.split())
     return text if len(text) <= size else text[:size].rstrip() + "…"
 
 
@@ -33,7 +41,7 @@ def lines(file):
         for number, line in enumerate(handle, 1):
             try:
                 data = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             if isinstance(data, dict):
                 yield number, data
@@ -55,11 +63,18 @@ def texts(content):
     return [b["text"] for b in content or [] if isinstance(b, dict) and isinstance(b.get("text"), str)]
 
 
+def part(value, *keys):
+    """The dictionary under these keys, or an empty one when a log has something else there."""
+    for key in keys:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value if isinstance(value, dict) else {}
+
+
 def claude(file):
     helper = "subagents" in Path(file).parts  # there, the "user" is another agent
     for number, d in lines(file):
-        content = (d.get("message") or {}).get("content")
-        blocks = content if isinstance(content, list) else []
+        content = part(d, "message").get("content")
+        blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
         if d.get("type") == "assistant":
             for b in blocks:
                 if b.get("type") == "tool_use":
@@ -68,7 +83,7 @@ def claude(file):
             for b in blocks:
                 if b.get("type") == "tool_result" and b.get("is_error"):
                     yield number, "error", flat(b.get("content"))
-            human = (d.get("origin") or {}).get("kind", "human") == "human"
+            human = part(d, "origin").get("kind", "human") == "human"
             if human and not helper and not (d.get("isMeta") or d.get("isSidechain") or d.get("isCompactSummary")):
                 for text in texts(content):
                     yield number, "user", text
@@ -102,7 +117,7 @@ def copilot(file):
         elif d.get("type") == "tool.execution_start":
             yield number, "call", (p.get("toolName", ""), p.get("arguments"))
         elif d.get("type") == "tool.execution_complete":
-            text = flat((p.get("error") or {}) if p.get("success") is False else (p.get("result") or {}).get("content"))
+            text = flat(p.get("error") if p.get("success") is False else part(p, "result").get("content"))
             if p.get("success") is False or FAILED.search(text[-120:]):
                 yield number, "error", text
 
@@ -113,7 +128,8 @@ def gemini(file):
         if d.get("type") == "user":
             for text in texts(d.get("content")):
                 yield number, "user", text
-        for tool in d.get("toolCalls") or []:  # the same call is written again each time its status changes
+        for tool in d.get("toolCalls") if isinstance(d.get("toolCalls"), list) else []:  # written again at each change of status
+            tool = tool if isinstance(tool, dict) else {}
             if tool.get("status") not in ("success", "error", "cancelled") or tool.get("id") in done:
                 continue
             done.add(tool.get("id"))
@@ -155,7 +171,7 @@ def recent(root, last):
         if not folder.is_dir():
             continue
         near = re.sub(r"[^A-Za-z0-9]", "-", root) if reader is claude else None
-        for file in folder.glob(pattern):
+        for file in (f for f in folder.glob(pattern) if f.is_file()):
             if near and not file.relative_to(folder).parts[0].startswith(near):
                 continue  # Claude Code names its folders after the project, which saves opening the others
             found.append((file.stat().st_mtime, agent, reader, file, place))
@@ -177,7 +193,7 @@ def starts(kind, value, names):
         found = re.findall(r"<command-name>/?(?:[\w-]+:)?([\w-]+)|<name>([\w-]+)</name>|(?:^|\s)[$/@]([\w-]+)", value[:2000])
         return any(set(m) & names for m in found)
     tool, given = value
-    given = flat(given)
+    tool, given = str(tool or ""), flat(given)
     if tool.lower() in STARTERS and any(line.strip().split(":")[-1] in names for line in given.splitlines()):
         return True
     return any("/%s/SKILL.md" % n in given or "/%s.md" % n in given and "agents" in given for n in names)
@@ -185,11 +201,26 @@ def starts(kind, value, names):
 
 def typed(text):
     """A person's own words, or nothing when the coding agent wrote this message itself."""
-    text = re.sub(r"<(system-reminder|pasted_content)\b.*?</\1[^>]*>", "", text, flags=re.S).strip()
+    for tag in ("system-reminder", "pasted_content"):
+        kept, rest = [], text
+        while "<" + tag in rest:
+            before, _, rest = rest.partition("<" + tag)
+            kept.append(before)
+            rest = rest.partition("</" + tag)[2].partition(">")[2]
+        text = "".join(kept) + rest
+    text = text.strip()
     said = re.search(r"<command-args>(.*?)</command-args>", text, re.S)
     if said:
         return said.group(1).strip()
     return "" if text.startswith(("<", "# AGENTS.md", "[Request interrupted")) else text
+
+
+def readable(reader, file):
+    """The events of a log. One that breaks off or has an unknown shape gives what could be read."""
+    try:
+        yield from reader(file)
+    except (OSError, AttributeError, TypeError, RecursionError):
+        yield 0, "error", "this log could not be read to the end"
 
 
 def friction(root, names, everywhere=False, last=20):
@@ -198,7 +229,7 @@ def friction(root, names, everywhere=False, last=20):
     files = recent(root, last)
     for agent, reader, file in files:
         on, opened = everywhere, False
-        for number, kind, value in reader(file):
+        for number, kind, value in readable(reader, file):
             begins = starts(kind, value, names)
             if begins or everywhere:
                 used += not opened

@@ -160,6 +160,8 @@ def main():
     path = Path(p.parse_args().path).resolve()
     if not path.exists():
         raise Problem("%s does not exist" % path)
+    if path.name == "SKILL.md":
+        path = path.parent
     root, whole = path if path.is_dir() else path.parent, False
     if (path / "SKILL.md").is_file():
         skills, agents, instructions = [path], [], []
@@ -186,7 +188,7 @@ def main():
             together = across(root, skills, texts)
         except Problem as error:
             together = [(FIX, str(error))]
-        bad |= show("everything together", together)
+        bad |= show("between files", together)
     print("\nThese checks read form, not meaning. Judge conflicts, stale facts and usefulness yourself.")
     return 1 if bad else 0
 

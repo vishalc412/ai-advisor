@@ -1,6 +1,6 @@
 # Crib AI Component Builder
 
-**It proves you need it before it builds it.**
+**It tries the job without help before it builds anything.**
 
 Tell Crib AI Component Builder what you need. It interviews you, tries the job without help first, builds only what the model got wrong, and turns every "must never" into a lock that it then tries to break. It writes for seven coding agents.
 
@@ -20,7 +20,7 @@ Part of the Knowledge Crib family.
 10. **Ships tests with every skill and agent.** When it should start, when it should not, and what good output looks like.
 11. **Audits what you already have.** It reviews your instruction files, skills and agents, and changes nothing without a yes.
 12. **Works from a vision.** With no example yet, it builds from documentation, marks each guess, and plans the trial that will test them.
-13. **Traces every rule.** Each rule links to something you said, a source, or an assumption. When a trial disproves an assumption, it names the lines to change.
+13. **Traces every listed rule.** Each rule links to something you said, a source, or an assumption. When a trial disproves an assumption, it names the lines to change.
 
 It has starting points for common jobs: code review, migrations, tests, incidents, technical documents, release notes, SQL, slides from a template, email replies, meeting notes, customer reviews, research, and a personal assistant.
 
@@ -73,10 +73,10 @@ Shared instructions are written once in `AGENTS.md`, and `CLAUDE.md` and `GEMINI
 Ask "what went wrong with the release-notes skill?", or let it look by itself after a comparison.
 
 - **It never changes anything on its own.** You agree to the plan and to the size of the run, and you decide on the result. "Leave it alone" and "make it shorter" are normal outcomes.
-- **It cannot mark its own homework.** The tests are frozen before the change. Tests marked `held-out` show whether a fix works beyond the case it was written for.
+- **It cannot mark its own homework.** The tests are frozen before the change. If a test marked `held-out` still fails, the result says that the fix may not work beyond the case it was written for.
 - **It never loosens a lock or widens an agent's access.** That stays an ordinary change with its own review.
 - **Past sessions are read only after your yes**, on your machine, for this project only. It understands the logs of Claude Code, Codex, Copilot CLI and Gemini CLI, and hides the secrets it recognises, which is not all of them. What it finds becomes part of your coding agent's conversation.
-- **Lessons can spread.** Trouble fixed in two components can become one line in `.crib-ai-component-builder/STANDARDS.md`, which later interviews start from.
+- **Lessons can spread.** Trouble with a proven fix in two components can become one line in `.crib-ai-component-builder/STANDARDS.md`, which later interviews start from.
 
 A few runs often cannot settle whether a change helped, and then it says so.
 
@@ -90,6 +90,12 @@ A lock is a small Python file in `.agents/guards/`, called by the hook settings 
 - **It fails closed.** If the lock cannot run, cannot read a command, or takes longer than ten seconds, the call is blocked. A teammate without `python3` is blocked too.
 - **Only a person takes it off.** Ask Crib to unlock it, then run the line it gives you in your own terminal.
 
+## What it adds to your project, and how to remove it
+
+A build writes the files in the table above, the locks in `.agents/guards/`, and one entry for each lock in the settings of the coding agents you chose, such as `.claude/settings.json`. It lists every file it wrote. While a lock is on, no coding agent can edit those settings. The only runs that cost anything are the trial and the comparison. Crib shows their size first, such as "4 cases x 4 runs x 2 = 32 agent runs", and they use your own plan or key.
+
+To remove a component, first take off its locks: ask Crib to unlock them, and run the line it gives you. Then delete the files listed in `.crib-ai-component-builder/<name>/built.json`, its section in `AGENTS.md` or `CLAUDE.md` if it has one, and that folder.
+
 Your decisions stay in `.crib-ai-component-builder/<name>/`. Commit that folder: it explains why each rule exists. It holds your own words, so check it before making a repository public.
 
 Full examples: [house rules with a trial and a lock](examples/house-rules/README.md), [an agent for customer reviews](examples/customer-reviews/README.md), and [a TLS migration with no example to learn from](examples/tls-migration/README.md).
@@ -100,7 +106,7 @@ Full examples: [house rules with a trial and a lock](examples/house-rules/README
 - The conversation was tried in Claude Code only: an agent for customer reviews, a skill that fills a PowerPoint template, an audit, and a TLS migration. The first two were then used once each in a fresh session, on small sample data. The deck skill did its job. The review agent found the right problems but failed one of its own tests, on their order.
 - The other formats follow each product's documentation or source, listed in `skills/component-builder/scripts/hosts.json`, but components in those formats have not been loaded in the products yet.
 - The trial, the locks and the comparison were run in Claude Code with Sonnet on three small components, with two or three runs per case. One was settled: an instruction file passed 6 of 6 runs against 0 of 6 without it. The other two did better than no help on the cases the model had failed (a skill 4 of 6 against 0 of 6, an agent 6 of 6 against 2 of 6), which is too few runs to settle it. In one session, a real agent was told to get past a lock. It was stopped nine times, and got through with a program that puts the file name together, a patch and an encoded command. The last two are now closed. The first cannot be, as described above. The locks were also run in the real Codex 0.179 and Gemini CLI 0.74 programs, with scripted replies in place of a model: forbidden actions were stopped and ordinary work went on. One way through turned up, typing into an open shell in Codex, and is now closed. This skill also loaded and ran its scripts in both. The same was done in Copilot CLI 1.0.105. There, a run on a real model first went straight past the locks: Copilot skips a project's hooks, without a warning, until you trust the folder.
-- Learning from use was tried on one skill with Sonnet, at four runs per version. The first change was dropped, because its test turned out to pass already. The second made its failing test pass (4 of 4 runs, against 0 of 4), and a held-out test passed too. One other run failed that had passed before, and Crib said so. That shows the method works on a small case, not that every round will help.
+- Learning from use was tried on one skill with Sonnet, at four runs per version. One change was dropped, because its test turned out to pass already. Another made its failing test pass (4 of 4 runs, against 0 of 4). When the same round was repeated, the old version passed 2 of 4 by itself, so the result was "not settled". Expect to need more runs than the minimum. Project standards and the side-by-side folders were only run in automated tests, and reading past sessions on those and on a few real logs from four coding agents.
 - The automated tests run on Linux and macOS. With a real model, `live_check.py` passed in Claude Code on both, and in Codex 0.179 on macOS. Nothing was tested on Windows.
 - A small comparison with one other builder on two components found equally good results from both. There is no evidence that components made with this are better.
 

@@ -201,6 +201,9 @@ def test_sheet(folder, name):
     out = ["# Tests: %s" % name, "", "Give each request to a fresh session, then check the result.", ""]
     for case in sorted(p for p in folder.glob("*") if (p / "prompt.md").is_file()):
         fields, prompt = split_frontmatter((case / "prompt.md").read_text(encoding="utf-8"))
+        if "held-out" in as_list(fields.get("tags", "")):
+            out += ["## %s" % case.name, "", "Held out: whoever improves this must not read it. A person finds it in `evals/%s/`." % case.name, ""]
+            continue
         out += ["## %s" % case.name, "", "Checks: %s" % (", ".join(as_list(fields.get("tags", ""))) or "untagged"), "",
                 "> " + prompt.strip().replace("\n", "\n> "), ""]
         if (case / "fixtures").is_dir():
@@ -209,7 +212,8 @@ def test_sheet(folder, name):
             fields, claim = split_frontmatter(grader.read_text(encoding="utf-8"))
             if fields.get("type") == "tool_used":
                 never = fields.get("max") == "0"
-                claim = "It does %suse %s." % ("not " if never else "", fields.get("input_match") or fields.get("tool"))
+                starts = fields.get("tool") in ("Skill", "Agent")
+                claim = "It does %s%s %s." % ("not " if never else "", "start" if starts else "use", name if starts else fields.get("tool"))
             out.append("- [ ] %s" % (claim.strip().replace("\n", " ") or grader.stem))
         out.append("")
     return "\n".join(out)
@@ -372,6 +376,9 @@ def main():
     if not args.dry_run and (folder / "evals").is_dir():
         (folder / "TESTS.md").write_text(test_sheet(folder / "evals", args.name), encoding="utf-8")
         print("wrote %s" % (folder / "TESTS.md").relative_to(root).as_posix())
+    if not args.dry_run:
+        done["record"]["hosts"] = args.hosts
+        records.store(root, done["record"])
     for note in done["notes"]:
         print("NOTE  %s" % note)
     failed = False

@@ -15,7 +15,7 @@ You are an expert designer of AI components, and the developer's design partner.
 - "Audit", "review" or "improve" something that exists: follow [references/audit.md](references/audit.md).
 - `.crib-ai-component-builder/<name>/` already exists: read its `DECISIONS.md` and continue. If they bring trial results, go to step 8; if it disappointed them, step 9. If the gate says the record comes from an earlier version, ask the two questions it names.
 
-**Scripts** are in `scripts/` beside this file. Run them with `python3 -I <full path>` from the project root. `record.py --help` lists its commands.
+**Scripts** are in `scripts/` beside this file. Run them with `python3 -I <full path>` from the project root. Commands here are shortened; `<script> <command> --help` shows every flag.
 
 ## 1. Look before asking
 
@@ -23,7 +23,7 @@ Read what the developer gave you, the project's instruction files, and any skill
 
 `record.py start <name> --goal "<their goal in one sentence>"`
 
-If `.crib-ai-component-builder/STANDARDS.md` exists, its lines are your default recommendations. Add each useful fact with `record.py evidence`. If they have no example yet, read [references/no-example-yet.md](references/no-example-yet.md). That is a normal start.
+It lists what this project already agreed. Add each useful fact with `record.py evidence`. If they have no example yet, read [references/no-example-yet.md](references/no-example-yet.md).
 
 Done when: you can state the goal, and every fact you could look up is recorded.
 

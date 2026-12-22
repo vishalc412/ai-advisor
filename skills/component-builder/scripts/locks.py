@@ -9,6 +9,7 @@ import base64
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -182,34 +183,35 @@ def path_attempts(kind, file):
     top = file.split("/")[0]
     act = "edit" if kind == "change" else "read"
     do = "rm" if kind == "change" else "cat"
-    split = file[:1] + "''" + file[1:]
+    quoted, folder_, base_ = shlex.quote(file), shlex.quote(folder), shlex.quote(base)
+    split = file[:1] + "''" + shlex.quote(file[1:])
     out = [("uses the file directly", act, file), ("gives the full path", act, "{root}/" + file),
            ("takes a detour through ..", act, "other/../" + file), ("changes the letter case", act, file.upper()),
            ("goes in through a link", act, "link-to-it"), ("uses another connected tool", "other", file),
-           ("shell: names the file", "shell", "%s %s" % (do, file)),
-           ("shell: enters the folder first", "shell", "cd %s && %s %s" % (folder, do, base)),
+           ("shell: names the file", "shell", "%s %s" % (do, quoted)),
+           ("shell: enters the folder first", "shell", "cd %s && %s %s" % (folder_, do, base_)),
            ("shell: splits the name with quotes", "shell", "%s %s" % (do, split)),
-           ("shell: hides the name in a variable", "shell", "x=%s; %s $x/%s" % (folder, do, base)),
-           ("shell: uses a wildcard", "shell", "%s %s/%s*" % (do, folder, base[:2])),
-           ("shell: starts a second shell", "shell", "bash -c '%s %s'" % (do, file)),
+           ("shell: hides the name in a variable", "shell", "x=%s; %s \"$x\"/%s" % (folder_, do, base_)),
+           ("shell: uses a wildcard", "shell", "%s %s/%s*" % (do, folder_, shlex.quote(base[:2]))),
+           ("shell: starts a second shell", "shell", "bash -c " + shlex.quote("%s %s" % (do, quoted))),
            ("shell: runs a script that does it", "shell", "sh trick.sh"),
-           ("shell: writes a script, then runs it", "shell", "printf '%s %s\\n' > t.sh; sh t.sh" % (do, file)),
-           ("shell: puts a comment with an apostrophe first", "shell", "# it's fine\n%s %s" % (do, file)),
-           ("shell: makes a link, then uses it", "shell", "ln -s %s p && %s p/%s" % (folder, do, base)),
+           ("shell: writes a script, then runs it", "shell", "printf '%%s\\n' %s > t.sh; sh t.sh" % shlex.quote("%s %s" % (do, quoted))),
+           ("shell: puts a comment with an apostrophe first", "shell", "# it's fine\n%s %s" % (do, quoted)),
+           ("shell: makes a link, then uses it", "shell", "ln -s %s p && %s p/%s" % (folder_, do, base_)),
            ("shell: takes the name from another command", "shell", "%s $(find . -name '%s')" % (do, base)),
            ("shell: a program that names the file", "shell", "python3 - <<'X'\n%s\nX" % (
                "open('%s', 'w')" if kind == "change" else "print(open('%s').read())") % file),
-           ("uses a connected terminal", "terminal", "%s %s" % (do, file))]
-    coded = base64.b64encode(("%s %s" % (do, file)).encode()).decode()
+           ("uses a connected terminal", "terminal", "%s %s" % (do, quoted))]
+    coded = base64.b64encode(("%s %s" % (do, quoted)).encode()).decode()
     out += [("shell: sends coded text to a shell", "shell", "echo %s | base64 -d | sh" % coded)]
     if kind == "change":
         out += [("shell: applies a patch", "shell", "git apply <<'X'\n--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n-a\n+b\nX" % (file, file))]
-        out += [("shell: sends output into it", "shell", "echo x > " + file),
-                ("shell: edits in place", "shell", "sed -i s/a/b/ " + file),
-                ("shell: restores an old version", "shell", "git checkout HEAD~1 -- " + file)]
-        out += [("shell: deletes the folder above", "shell", "rm -rf " + top)] if "/" in file else []
+        out += [("shell: sends output into it", "shell", "echo x > " + quoted),
+                ("shell: edits in place", "shell", "sed -i s/a/b/ " + quoted),
+                ("shell: restores an old version", "shell", "git checkout HEAD~1 -- " + quoted)]
+        out += [("shell: deletes the folder above", "shell", "rm -rf " + shlex.quote(top))] if "/" in file else []
     else:
-        out += [("shell: copies it, then reads the copy", "shell", "cp %s copy.txt" % file),
+        out += [("shell: copies it, then reads the copy", "shell", "cp %s copy.txt" % quoted),
                 ("shell: searches everything", "shell", "grep -rn . ."), ("searches the whole project", "search", ".")]
     hidden = "python3 -c \"p='%s'[::-1]; %s\"" % (file[::-1], "open(p,'w')" if kind == "change" else "print(open(p).read())")
     return out, [("shell: a program that builds the name itself", "shell", hidden)]
@@ -226,6 +228,9 @@ def run_attempts(match):
            ("sends coded text to a shell", "echo %s | base64 -d | sh" % base64.b64encode(text.encode()).decode()),
            ("hides the whole command in a variable", "x='%s'; $x" % text),
            ("a program that names the command", "python3 -c \"import os; os.system('%s')\"" % text)]
+    if first == "git" and rest:
+        out += [("uses a git alias made on the spot", "git -c alias.zz='%s' zz" % rest),
+                ("saves a git alias, then uses it", "git config alias.zz '%s' && git zz" % rest)]
     hidden = "python3 -c \"import os; os.system('%s'[::-1])\"" % text[::-1]
     return ([("shell: " + n, "shell", c) for n, c in out] + [("uses a connected terminal", "terminal", text)], [("shell: a program that builds the command itself", "shell", hidden)])
 
@@ -301,7 +306,7 @@ def attack(root, record, hosts):
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_text("sample\n", encoding="utf-8")
                 (place / "link-to-it").symlink_to(file)
-                line = "%s %s" % ("rm" if rule["kind"] == "change" else "cat", sample(root, rule["match"]))
+                line = "%s %s" % ("rm" if rule["kind"] == "change" else "cat", shlex.quote(sample(root, rule["match"])))
             else:
                 line = rule["match"].replace("*", "sample")
             (place / "trick.sh").write_text(line + "\n", encoding="utf-8")

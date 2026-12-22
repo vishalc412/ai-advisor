@@ -19,11 +19,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import locks  # noqa: E402
+import record as records  # noqa: E402
 from build import prepare  # noqa: E402
 from common import ROUND, SOURCE_FILE, Problem, as_list, in_round, load, run, save, split_frontmatter, workspace  # noqa: E402
 
 FIXTURES = "crib-fixtures.sh"
-PRIVATE = ("before.*", "proof.*", "versions-*", "dropped/")
+PRIVATE = ("before.*", "proof.*", "versions-*", "dropped/", "round/", "round.new/")
 
 
 def fisher(a, b, c, d):
@@ -324,37 +325,73 @@ def compare(args, result, record, cases):
         print("%d runs per case is the fewest that could settle it." % enough(len(known or cases)))
     record["verdict"] = "%s With it %d of %d runs passed, without it %d of %d (%s)." % (
         advice, *counts["with"], *counts["without"], args.model or "default model")
-    save(args.root, record)
+    record["shown"] = "proof.json"
+    records.store(args.root, record)
     return 0
 
 
-def judge_versions(new, old, target, held, counts, others, shorter, vague=()):
-    """Is the new version better? new and old map each check to [passes, runs]."""
-    def rate(pair):
-        return pair[0] / pair[1] if pair[1] else 0
-    worse = ["%s (%d of %d, was %d of %d)" % (k, *new.get(k, [0, 0]), *old[k]) for k in sorted(old) if rate(new.get(k, [0, 0])) < rate(old[k])]
-    fewest = min((t for _, t in [*new.values(), *old.values()]), default=0)
-    was = [v for k, v in old.items() if k.split(" / ")[0] in target]
-    firm = [k for k in old if k not in vague and rate(new.get(k, [0, 0])) < rate(old[k])]
-    slipped = sum(round((rate(old[k]) - rate(new.get(k, [0, 0]))) * old[k][1]) for k in firm)
-    if worse and not firm or target and all(k in vague for k in old if k.split(" / ")[0] in target):
+def by_case(result, arm):
+    """Passed and clean runs per case. A run counts as passed only when all its checks passed and it ended well."""
+    out = {}
+    for case, passed, _ in outcomes(result, arm, True):
+        if passed is not None:
+            count = out.setdefault(case, [0, 0])
+            count[0] += passed
+            count[1] += 1
+    return out
+
+
+def rate(pair):
+    return pair[0] / pair[1] if pair[1] else 0
+
+
+def pooled(counts, cases):
+    return [sum(counts.get(c, [0, 0])[i] for c in cases) for i in (0, 1)]
+
+
+def judge_versions(new, old, runs, was, target, held, shorter, vague=()):
+    """Is the new version better? new and old map each check to [passes, runs]; runs and was do the same for whole cases."""
+    def lost(a, b):  # how many runs fewer passed, if the numbers of runs were equal
+        return max(0, round((rate(b) - rate(a)) * b[1]))
+    checked = [k for k in sorted(old) if rate(new.get(k, [0, 0])) < rate(old[k])]
+    ended = [c for c in sorted(was) if rate(runs.get(c, [0, 0])) < rate(was[c]) and not any(k.startswith(c + " / ") for k in checked)]
+    worse = ["%s (%d of %d, was %d of %d)" % (k, *new.get(k, [0, 0]), *old[k]) for k in checked]
+    worse += ["%s (%d of %d runs, was %d of %d)" % (c, *runs.get(c, [0, 0]), *was[c]) for c in ended]
+    firm = [k for k in checked if k not in vague]
+    slipped = sum(max([lost(new.get(k, [0, 0]), old[k]) for k in firm if k.startswith(c + " / ")] + (
+        [lost(runs.get(c, [0, 0]), was[c])] if c in ended else [])  + [0]) for c in was)
+    asked = [k for k in old if k.split(" / ")[0] in target]
+    helped = target and verdict(*pooled(runs, target), *pooled(was, target))[0]
+    if worse and not firm and not ended or asked and all(k in vague for k in asked):
         return "NOT SETTLED: the difference rests on a check that the judge could not agree on. Reword it, then compare again.", worse
-    if verdict(*others["with"], *others["without"])[0] == "HURT" or target and verdict(*counts["with"], *counts["without"])[0] == "HURT":
+    if any(verdict(*new.get(k, [0, 0]), *old[k])[0] == "HURT" for k in firm) or any(
+            verdict(*runs.get(c, [0, 0]), *was[c])[0] == "HURT" for c in ended) or helped == "HURT" or verdict(
+            *pooled(runs, set(was) - target), *pooled(was, set(was) - target))[0] == "HURT":
         return "DROP IT: the new version does worse.", worse
-    if target and was and all(p == t for p, t in was):
+    already = sorted(c for c in target if was.get(c, [0, 0])[1] and rate(was[c]) == 1)
+    if already and len(already) == len(target) and min(was[c][1] for c in already) >= 3:
         return ("DROP IT: the old version already passes the tests this was written for, so they do not show the problem. "
                 "Write a test that fails today."), worse
-    if target and verdict(*counts["with"], *counts["without"])[0] == "HELPED":
+    stuck = sorted(c for c in target if rate(runs.get(c, [0, 0])) <= rate(was.get(c, [0, 0])))
+    if helped == "HELPED" and stuck:
+        return ("NOT SETTLED: it helped with part of what it was written for, but not with %s. Change that part again, or take it out."
+                % ", ".join(stuck)), worse
+    if helped == "HELPED":
         if slipped > 1:
             return "NOT SETTLED: it fixes what it was written for, but something else got worse.", worse
-        if worse:
-            return ("KEEP THE NEW VERSION, with a doubt: it fixes what it was written for, but one other run failed that passed before. "
-                    "That can be chance; read that run first."), worse
-        if held:
-            return "KEEP THE NEW VERSION: it fixes what it was written for, and no other test got worse, held-out ones included.", worse
-        return ("KEEP THE NEW VERSION, with a doubt: it fixes the tests it was written for and no other got worse, but no held-out test "
-                "shows that it works beyond them."), worse
-    if not target and shorter and not worse and fewest >= 3:
+        doubts = ["one other run failed that passed before, which can be chance, so read that run first"] if worse else []
+        few = sorted(c for c in set(was) - target if min(was[c][1], runs.get(c, [0, 0])[1]) < 3)
+        if few:
+            doubts.append("fewer than three clean runs show what happened to %s" % ", ".join(few))
+        weak = ["%s (%d of %d)" % (c, *runs.get(c, [0, 0])) for c in sorted(set(held) - target) if rate(runs.get(c, [0, 0])) < 1]
+        if weak:
+            doubts.append("a held-out test still fails, so the change may not work beyond the tests it was written for: %s" % ", ".join(weak))
+        elif not set(held) - target:
+            doubts.append("no held-out test shows that it works beyond the tests it was written for")
+        if doubts:
+            return "KEEP THE NEW VERSION, with a doubt. It fixes what it was written for, but %s." % "; and ".join(doubts), worse
+        return "KEEP THE NEW VERSION: it fixes what it was written for, no other test got worse, and the held-out ones pass.", worse
+    if not target and shorter and not worse and min((t for _, t in [*runs.values(), *was.values()]), default=0) >= 3:
         return "KEEP THE SHORTER VERSION: no test got worse. A small loss could still be missed.", worse
     return "NOT SETTLED: the runs do not show that the new version is better.", worse
 
@@ -366,22 +403,22 @@ def versions(args, new, old, record, target, held):
     arms = {c["name"]: c.get("arms", {}).get("with") for c in old.get("cases", [])}
     both = {"cases": [dict(c, arms={"with": c.get("arms", {}).get("with"), "without": arms.get(c["name"])}) for c in new.get("cases", [])]}
     names = {c["name"] for c in both["cases"]}
-    counts, broken = tally(both, target, True)
-    others, _ = tally(both, names - target, True)
+    _, broken = tally(both, None, True)
+    runs, was = by_case(both, "with"), by_case(both, "without")
+    ours = pooled(runs, target) + pooled(was, target)
     after, before = checks(both, "with", True), checks(both, "without", True)
     print("\nCHECK BY CHECK")
     for name in sorted(set(after) | set(before)):
         print("  %-45s new %d of %d, old %d of %d" % (name, *after.get(name, (0, 0)), *before.get(name, (0, 0))))
     size = retro.words(folder / "src"), retro.words(folder / ROUND / "src")
     vague = unclear(both)
-    advice, worse = judge_versions(after, before, target, held, counts, others, size[0] < size[1], vague)
-    lost = sorted(n for n in names if not all(any(name == n and passed is not None for name, passed, _ in outcomes(both, arm, True))
-                                              for arm in ("with", "without")))
+    advice, worse = judge_versions(after, before, runs, was, target, held, size[0] < size[1], vague)
+    lost = sorted(n for n in names if n not in runs or n not in was)
     if new.get("partial") or old.get("partial") or lost or set(arms) != names:
         advice = "NOT SETTLED: the runs did not finish%s." % (": " + ", ".join(lost) if lost else "")
     if target:
         print("\nThe tests it was written for: new %d of %d runs passed, old %d of %d (p = %.3f)" % (
-            *counts["with"], *counts["without"], verdict(*counts["with"], *counts["without"])[1]))
+            *ours, verdict(*ours)[1]))
     print("Length: %d words, was %d" % size)
     if broken:
         print("%d run(s) ended in an outside error and were not counted" % broken)
@@ -391,11 +428,20 @@ def versions(args, new, old, record, target, held):
     print_unclear(vague)
     if advice.startswith("NOT SETTLED") and target and args.runs < enough(len(target)):
         print("%d runs per case is the fewest that could settle it." % enough(len(target)))
-    record["compared"] = {"source": retro.digest(folder / "src"), "advice": "%s On its own tests: new %d of %d, old %d of %d (%s)." % (
-        advice, *counts["with"], *counts["without"], args.model or "default model")}
-    save(args.root, record)
+    tried = remember(record, retro.digest(folder / "src"), "%s On its own tests: new %d of %d, old %d of %d (%s)." % (
+        advice, *ours, args.model or "default model"))
+    if tried:
+        print("NOTE  this is comparison %d of this round. Trying until one looks good proves little; tell the developer about the others" % (tried + 1))
+    records.store(args.root, record)
     print("Show the developer this, then close the round with retro.py keep or drop.")
     return 0
+
+
+def remember(record, source, advice):
+    """Save the result, and keep the earlier ones of this round. Returns how many there were."""
+    earlier = (record.get("compared") or {}).get("earlier", []) + [record["compared"]["advice"]] if record.get("compared") else []
+    record["compared"] = {"source": source, "advice": advice, "earlier": earlier}
+    return len(earlier)
 
 
 def part(plugin, names):
@@ -414,6 +460,7 @@ def compare_versions(args):
     if not in_round(args.root, args.name):
         raise Problem("no round is open; start one with retro.py start %s" % args.name)
     record, folder = load(args.root, args.name), workspace(args.root, args.name)
+    retro.unspoiled(folder, record)
     wrong = retro.forbidden(args.root, record)
     if wrong:
         raise Problem("a round cannot do this:\n  " + "\n  ".join(wrong))
@@ -421,7 +468,7 @@ def compare_versions(args):
         raise Problem("src/ is still the same; make the change first")
     for path in retro.copied(folder):
         print("NOTE  the change repeats 8 words or more of evals/%s. Check that it would also help with a different request" % path)
-    if (folder / "evals").is_dir() and retro.source_files(folder / "evals") != retro.source_files(folder / ROUND / "evals"):
+    if (folder / "evals").is_dir() and retro.source_files(folder / "evals", "results") != retro.source_files(folder / ROUND / "evals"):
         print("NOTE  evals/ changed since the round started. This run uses the frozen tests; the new ones count from the next round")
     with tempfile.TemporaryDirectory() as temporary:
         before = old_project(args.root, args.name, Path(temporary) / "old-project")
@@ -431,6 +478,9 @@ def compare_versions(args):
             put(target, ".claude-plugin/plugin.json", json.dumps({"name": args.name, "version": "0.0.0", "description": "Proof run"}))
             assemble(root, args.name, target)
             sides[side] = target, copy_cases(before, args.name, target, False)
+        if retro.digest(sides["old"][0]) == retro.digest(sides["new"][0]):
+            raise Problem("both versions are the same to the runner, which holds the model equal. This change cannot be measured here; let "
+                          "the developer decide, and close the round with --unmeasured")
         cases, staged, own = sides["new"][1]
         target = {c for x in retro.lessons(record, None) for c in x["cases"]}
         least = enough(len(target)) if target else 3
@@ -447,13 +497,14 @@ def compare_versions(args):
         setup, first = staged or args.scaffold, None
         if target and len(target) < len(cases):  # the cheap question first: do the new tests fail today?
             first = part(sides["old"][0], target)
-            result = execute(args, first, setup, "versions-old")
+            result = execute(args, first, setup, "versions-first")
             seen = checks(result, "with", True)
             if seen and not result.get("partial") and all(p == t and t >= 3 for p, t in seen.values()):
                 advice = "DROP IT: the old version already passes the new test, so it does not show the problem. Write one that fails today."
                 print("\n%s\nStopped after %d runs, before the rest." % (advice, len(target) * args.runs))
-                record["compared"] = {"source": retro.digest(folder / "src"), "advice": advice}
-                save(args.root, record)
+                remember(record, None, advice)  # the new version was never run
+                (folder / "versions-old.json").write_text(json.dumps(result), encoding="utf-8")
+                records.store(args.root, record)
                 return 0
             for name in target:
                 shutil.rmtree(sides["old"][0] / "evals" / name)

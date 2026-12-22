@@ -47,7 +47,7 @@ Test the result the developer wants, not whether the steps were followed. A grad
 
 ## The paid comparison
 
-`prove.py <name>` runs each case with and without what you built, using Claude Code's own eval runner. It judges the cases the model got wrong in the trial, and lists the others so that you see what got worse. Without `--yes` it only prints how many agent runs that takes. Show that number and wait for a yes. An agent is run on the same model as the other side, so that only the instructions differ.
+`prove.py <name>` runs each case with and without what you built, using Claude Code's own eval runner. It judges the cases the model got wrong in the trial, and lists the others so that you see what got worse. Without `--yes` it only prints how many agent runs that takes. Show that number and wait for a yes. `--runs N` sets the runs per case, and `--allow-tools Write,Edit` is needed when the job writes files. An agent is run on the same model as the other side, so that only the instructions differ.
 
 | Verdict | Say |
 |---|---|

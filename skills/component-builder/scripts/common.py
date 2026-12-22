@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 HOME = ".crib-ai-component-builder"
+STANDARDS = "STANDARDS.md"
 ROUND = "round"  # the frozen old version while an improvement is being tried
 KINDS = ("skill", "agent", "instructions", "prompt", "hook", "mcp", "script", "bundle", "nothing")
 PART_KINDS = tuple(k for k in KINDS if k not in ("bundle", "nothing"))
@@ -52,6 +53,7 @@ def save(root, record):
 
 def split_frontmatter(text):
     """Return (fields, body). Reads flat YAML: plain, quoted and folded strings."""
+    text = text.replace("\r\n", "\n")
     if not text.startswith("---\n"):
         return {}, text
     end = text.find("\n---", 3)

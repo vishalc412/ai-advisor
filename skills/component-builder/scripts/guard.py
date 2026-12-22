@@ -53,6 +53,10 @@ VARIABLE = re.compile(r"\$(?:\{[!#]?(\w+|[@*#?!$-])([^}]*)\}|([A-Za-z_]\w*|\d|[@
 SPLIT = re.compile(r"&>>?|<<<|>>|>\||>&|<&|<>|[<>]|[;&|()]+")
 
 
+OWN_GIT = SAFE_GIT | SWEEPING_GIT | NAMES_ONLY_GIT | {"stash", "apply", "am", "clone", "cherry-pick", "revert", "worktree", "submodule",
+                                                      "describe", "archive", "bisect", "notes", "gc", "send-pack", "format-patch"}  # git ignores an alias for these
+
+
 class Unclear(Exception):
     """The command cannot be read, so nobody can say what it would do."""
 
@@ -101,7 +105,7 @@ class Call:
             except ValueError:
                 given = {"command": given}
         self.input = given if isinstance(given, dict) else {"value": given}
-        self.links, self.homes, self.seen, self.line = {}, {}, {}, None
+        self.links, self.homes, self.seen, self.line, self.aliases = {}, {}, {}, None, {}
 
     def strings(self, *given, skip=()):
         value = given[0] if given else self.input
@@ -195,6 +199,19 @@ class Call:
             return subprocess.run(["git", "-C", self.root, "check-ignore", "-q", "--", path], capture_output=True, timeout=5).returncode == 0
         except OSError:
             return False
+
+    def alias(self, name, cwd):
+        """What git runs for a word that is no command of its own."""
+        if name.lower() in self.aliases or name in OWN_GIT or not re.fullmatch(r"[\w-]+", name):
+            return self.aliases.get(name.lower(), "")
+        for folder in (cwd, self.root):
+            try:
+                done = subprocess.run(["git", "-C", folder, "config", "--get", "alias." + name], capture_output=True, text=True, timeout=5)
+            except OSError:
+                return ""
+            if done.stdout.strip():
+                return done.stdout.strip()
+        return ""
 
     def shell_text(self):
         """The command line in this call, if there is one."""
@@ -359,6 +376,8 @@ class Command:
     def __init__(self, words, written, taken, cwd, fed):
         self.words, self.written, self.taken, self.cwd, self.fed = words, written, taken, cwd, fed
         self.first = os.path.basename(words[0]).lower() if words else ""
+        self.aliases = {k.lower(): v for a, b in zip(words, words[1:]) if self.first == "git" for k, v in (
+            re.findall(r"(?s)^alias\.([\w-]+)=(.*)", b) if a == "-c" else [(a[6:], b)] if a.lower().startswith("alias.") else [])}
         while self.first == "git" and len(words) > 1 and words[1].startswith("-"):
             valued = words[1] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path")
             if words[1] in ("-C", "--work-tree") and len(words) > 2 or words[1].startswith("--work-tree="):
@@ -538,6 +557,11 @@ class Shell:
             if link:
                 self.call.links[link] = self.call.full(plain[0], os.path.dirname(link))
         texts = []
+        self.call.aliases.update(command.aliases)
+        meant = self.call.alias(command.second, command.cwd) if command.second else ""
+        if meant:
+            rest = " ".join("'%s'" % w.replace("'", "'\\''") for w in command.words[2:])
+            texts.append("%s %s" % (meant[1:] if meant.startswith("!") else "git " + meant, rest))
         if self.call.host == "codex" and (name in INTERPRETERS - {"eval", "source", "."} or CODE.match(name)) and not (
                 fed or taken or source) and all(re.fullmatch(r"-[ilquI]+|--login|--norc|--noprofile", a) for a in args):
             raise Unclear("Codex does not check what is typed into an open shell; run each command by itself")
