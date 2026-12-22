@@ -4,7 +4,7 @@ Free checks run in every build. They show that the files are well formed and tra
 
 ## Write the cases
 
-Skills and agents ship with their tests. Write three to six in `.crib-ai-component-builder/<name>/evals/<case-name>/`, from the interview. The build stops until each of these tags appears:
+Skills and agents ship with their tests. Write three to six before the trial in `.crib-ai-component-builder/<name>/evals/<case-name>/`, from the interview. The build stops until each of these tags appears:
 
 | Tag | The case |
 |---|---|
@@ -39,21 +39,24 @@ weight: 1
 The report names the service that still accepts plain HTTP.
 ```
 
-For `should-trigger`, add a grader with `type: tool_used`, `tool: Skill` and `input_match: <name>`. For `should-not-trigger`, use the same with `min: 0`, `max: 0` and `arm: both`. For an agent, the tool is `Agent`, with `arm: with-only` on `should-trigger`.
+For `should-trigger`, add a grader with `type: tool_used`, `tool: Skill`, `arm: with-only` and `input_match: '"skill"\s*:\s*"(?:[\w-]+:)?<name>"'`. For `should-not-trigger`, use the same with `min: 0`, `max: 0` and `arm: both`. For an agent, use `tool: Agent` and `subagent_type` in place of `skill`.
 
-Test the result the developer wants, not whether the steps were followed. A grader that repeats wording from the skill only proves that the skill was read. If a case needs files, `case.yaml` can name a setup script; read it before you run it.
+Test the result the developer wants, not whether the steps were followed. A grader that repeats wording from the skill only proves that the skill was read.
+
+**Sample files** go in the case's `fixtures/` folder, laid out as the project would be (`fixtures/db/migrations/0002.sql`). They are copied into the empty folder where the run starts. The request must not mention `fixtures`.
 
 ## The paid comparison
 
-`prove.py <name>` runs each case with and without what you built, using Claude Code's own eval runner. Without `--yes` it only prints how many agent runs that takes. Show that number and wait for a yes.
+`prove.py <name>` runs each case with and without what you built, using Claude Code's own eval runner. It judges the cases the model got wrong in the trial, and lists the others so that you see what got worse. Without `--yes` it only prints how many agent runs that takes. Show that number and wait for a yes. An agent is run on the same model as the other side, so that only the instructions differ.
 
-| Result | Say |
+| Verdict | Say |
 |---|---|
-| `HELPED` | It did better than no help on these cases, with this model. |
-| `HURT` | It did worse. Read the failing runs, and cut or fix before sharing. |
-| `INCONCLUSIVE` | The runs do not settle it. This is common with few runs. Never call it a pass. |
+| `KEEP` | It does what the model alone does not, on these cases, with this model. |
+| `TRIM` | Comes with `KEEP`: these checks pass without it. If a rule is only there for one of them, cut it and run again. |
+| `DO NOT KEEP` | The model manages without it, or does better alone. This is a useful finding, not a failure. |
+| `NOT SETTLED` | The runs do not show it either way. This is common with few runs. Never call it a pass. Show the line for each check: it says where it helped. |
 
-If results without it are already good, recommend removing it. That is a useful finding, not a failure.
+Instruction files can be compared too: the runner ignores `CLAUDE.md`, so their text is handed over when the session starts. Locks are active in these runs.
 
 No Claude Code? The build writes `TESTS.md`, the same cases as a checklist for any coding agent. To compare, give the same request to two fresh sessions, with and without it, and let the developer compare them without knowing which is which. Call that an impression, not proof.
 
@@ -69,5 +72,5 @@ Results come from real runs or from the developer. Never record a result you exp
 ## Status
 
 - **UNPROVEN**: some assumptions are untested, or nothing comes from real use yet. Fine for a trial; say so when sharing it.
-- **GROUNDED**: based on real use, with nothing left untested. This is about evidence; `HELPED` is about benefit.
+- **GROUNDED**: its rules rest on real examples or results, with nothing left untested. This says where the rules come from, not that they help; only the comparison shows that.
 - **NEEDS REWORK**: real use rejected something it relies on.

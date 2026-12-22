@@ -1,7 +1,7 @@
 {
   "name": "crib-ai-component-builder",
-  "version": "0.4.0",
-  "description": "Interviews you, recommends a skill, agent instruction file or bundle, weighs every choice you make, then builds and tests it for seven coding agents.",
+  "version": "0.5.0",
+  "description": "Interviews you, tries the job without help first, builds only what the model gets wrong, turns \"never\" into locks and attacks them, for seven coding agents.",
   "author": { "name": "Vishal Chawla" },
   "license": "MIT",
   "keywords": ["skills", "agents", "instructions", "interview", "audit", "authoring"]

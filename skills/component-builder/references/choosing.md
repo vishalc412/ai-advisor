@@ -7,7 +7,8 @@ Recommend from the need, not from the word the developer used. Take the first ro
 | The agent already does this well without help | Nothing | `nothing` |
 | One task, run once or rarely, started by hand | A prompt to save and reuse | `prompt` |
 | The same input must always give the same output | A script, called from wherever it is needed | `script` |
-| Something must happen or be blocked every time, with no judgement | A hook | `hook` |
+| Something must be blocked every time, with no judgement | A lock, see [locks.md](locks.md) | `hook` |
+| Something must happen every time, with no judgement | A hook, see [other-things.md](other-things.md) | `hook` |
 | A short fact or rule that matters in almost every task in this project | An instruction file entry | `instructions` |
 | Live data or actions in an outside system with no usable command line | An MCP server | `mcp` |
 | Know-how or a procedure needed for some tasks, in the main conversation | A skill | `skill` |
@@ -30,13 +31,13 @@ Windsurf and Pi get an agent as a skill, so nothing limits its tools there. Say 
 
 Know-how in a skill, plus an agent that uses it, is a common good answer: one source of truth and an isolated worker. That is a `bundle`; see [bundles.md](bundles.md). Recommend one only when leaving a part out would fail on day one.
 
-A skill that must never skip a check needs that check in a script. Instructions guide; scripts and hooks enforce.
+A skill that must never skip a check needs that check in a script. Instructions guide; scripts and locks enforce.
 
 ## Is it worth building?
 
 Published tests found that many software skills gave no measurable gain, and that skills a model wrote from its own general knowledge did not help. So look for the thing the model cannot know: a team rule, a hard-won order of steps, a trap. If you find none, recommend `nothing` or a prompt and say why.
 
-When a quick trial is possible, offer it: give the bare agent one real task, and see where it falls short. That gap is the specification. It uses tokens, so ask first.
+This is a first guess. Step 4 tests it: the bare agent does the job first, and only what it gets wrong gets built ([trial.md](trial.md)). Tell the developer now that the answer may turn out smaller than what you recommend here, or nothing.
 
 ## How to present it
 

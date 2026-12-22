@@ -29,6 +29,7 @@ Add outside access by name with `connections: web, github`, instead of choosing 
 
 - What is the worst thing it could do with this access, and with each connection?
 - Which actions need a person's yes first? An agent cannot ask, so it should return those as proposals.
+- What must it never do? Settle each one with [locks.md](locks.md).
 
 Record the answer with `--topic "access"`. The builder refuses an access level the developer never agreed to.
 
@@ -36,8 +37,8 @@ Record the answer with `--topic "access"`. The builder refuses an access level t
 
 - Who does it work for, and what do they already know? This sets the wording of the report.
 - Which expert's habits should it have? Write down what that expert checks and refuses, because a job title alone changes little.
-- `model`: `fast` for simple, repeated work, `balanced` for most jobs, `strongest` where a wrong judgement is expensive, `inherit` when unsure.
-- `effort`: `low`, `medium` or `high`. `max-turns`: a hard stop, about twice what a normal run needs.
+- `model`: start with `balanced`, or `fast` for simple, repeated work. A job that matters is not a reason for `strongest`; a trial in which `balanced` missed something is. Record that as a decision with `--topic "model"`.
+- `effort`: `medium` unless a trial shows more is needed. `max-turns`: a hard stop, about twice what a normal run needs, which is often 15 to 40.
 
 ## 4. Judgement
 
@@ -48,7 +49,7 @@ Record the answer with `--topic "access"`. The builder refuses an access level t
 ## 5. Report
 
 - Who reads the report, a person or another agent?
-- What must every report contain, and how long may it be?
+- What must every report contain, and what earns a place in it? "Only what would change the decision; fewer is better, none is fine" works. "Up to five findings" gets filled with five.
 - What evidence goes with each claim, such as a file and line?
 - What does it say when it finds nothing?
 
