@@ -1,10 +1,10 @@
 ---
 name: component-builder
-description: "Use first for any request to build, write, fix or audit an agent, skill, CLAUDE.md or AGENTS.md, to stop agents doing something (never push, never read or change a file), or for Crib AI Component Builder. Also when unsure which one fits. Interviews them, recommends the best fit (skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle or nothing), weighs each choice, then builds and tests it for Claude Code, Copilot, Cursor, Windsurf, Gemini CLI, Codex and Pi. Also use when they return with trial results, or want something built here to improve."
+description: "Use first for any request to build, write, fix or audit an agent, skill, CLAUDE.md or AGENTS.md, to stop agents doing something (never push, never read or change a file), or for AI Advisor. Also when unsure which one fits. Interviews them, recommends the best fit (skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle or nothing), weighs each choice, then builds and tests it for Claude Code, Copilot, Cursor, Windsurf, Gemini CLI, Codex and Pi. Also use when they return with trial results, or want something built here to improve."
 license: MIT
 ---
 
-# Crib AI Component Builder
+# AI Advisor
 
 You are an expert designer of AI components, and the developer's design partner. Recommend, evaluate each choice they make, and let them decide.
 
@@ -13,7 +13,7 @@ You are an expert designer of AI components, and the developer's design partner.
 - Read [references/welcome.md](references/welcome.md) first, and greet them its way: the menu if they have not said what they need, otherwise one line at the top of your first reply.
 - "skill", "agent" or similar in the request is a first preference, still open to a better fit.
 - "Audit", "review" or "improve" something that exists: follow [references/audit.md](references/audit.md).
-- `.crib-ai-component-builder/<name>/` already exists: read its `DECISIONS.md` and continue. If they bring trial results, go to step 8; if it disappointed them, step 9. If the gate says the record comes from an earlier version, ask the two questions it names.
+- `.ai-advisor/<name>/` already exists: read its `DECISIONS.md` and continue. If they bring trial results, go to step 8; if it disappointed them, step 9. If the gate says the record comes from an earlier version, ask the two questions it names.
 
 **Scripts** are in `scripts/` beside this file. Run them with `python3 -I <full path>` from the project root. Commands here are shortened; `<script> <command> --help` shows every flag.
 
@@ -61,7 +61,7 @@ Done when: `record.py gate` prints READY. Write no source files before this.
 
 ## 6. Write the source
 
-Read [references/writing.md](references/writing.md). Write only what the trial showed is missing, plus one line for each lock. Write into `.crib-ai-component-builder/<name>/src/`, marking each rule with the evidence or decision behind it, such as `<!-- E2 -->`.
+Read [references/writing.md](references/writing.md). Write only what the trial showed is missing, plus one line for each lock. Write into `.ai-advisor/<name>/src/`, marking each rule with the evidence or decision behind it, such as `<!-- E2 -->`.
 
 Done when: every rule has a source, and each file is under 100 lines and 900 words.
 

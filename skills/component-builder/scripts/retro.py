@@ -18,7 +18,7 @@ import locks  # noqa: E402
 import prove  # noqa: E402
 import record as records  # noqa: E402
 import sessions  # noqa: E402
-from common import (HOME, ROUND, SOURCE_FILE, STANDARDS, Problem, as_list, in_round, load, run, split_frontmatter,  # noqa: E402
+from common import (HOME, ROUND, SOURCE_FILE, STANDARDS, Problem, as_list, home, in_round, load, run, split_frontmatter,  # noqa: E402
                     strip_marks, workspace)
 from formats import ACCESS  # noqa: E402
 
@@ -27,7 +27,7 @@ WIDENS = ("connections", "skills", "allowed-tools")
 
 def everything(root):
     """The records of this project, by name."""
-    return [load(root, p.parent.name) for p in sorted((Path(root) / HOME).glob("*/record.json"))]
+    return [load(root, p.parent.name) for p in sorted(home(root).glob("*/record.json"))]
 
 
 def lessons(record, *outcomes):
@@ -92,7 +92,7 @@ def overview(root):
         parts += ["%d lesson(s) waiting" % len(lessons(record, None))] if lessons(record, None) else []
         print("%-30s %s" % (record["name"], ", ".join(parts) or "nothing on file; its past sessions may show more"))
     if not found:
-        print("Nothing was built with Crib in this project yet.")
+        print("Nothing was built with AI Advisor in this project yet.")
     return 0
 
 
@@ -268,7 +268,7 @@ def finish(args):
         records.store(args.root, record)
         print("DROPPED before any change. Nothing was built or removed.")
         return 0
-    if "frozen" not in record:  # a round that an earlier version of Crib opened
+    if "frozen" not in record:  # a round that an earlier version of AI Advisor opened
         record["frozen"] = digest(folder / ROUND)
     if not record["frozen"]:  # an earlier keep, drop or start stopped half way, after everything that matters was saved
         shutil.rmtree(folder / ROUND)
@@ -380,18 +380,18 @@ def shared(root, every=False):
                 key = lesson["topic"].strip().casefold()
                 names.setdefault(key, lesson["topic"].strip())
                 seen.setdefault(key, set()).add(record["name"])
-    file = Path(root) / HOME / STANDARDS
+    file = home(root) / STANDARDS
     known = file.read_text(encoding="utf-8").casefold() if file.is_file() else ""
     return [(names[k], ", ".join(sorted(v))) for k, v in sorted(seen.items()) if len(v) > 1 and (every or "- **%s**" % k not in known)]
 
 
 def standard(args):
     """Add one agreed rule that every later interview starts from."""
-    topic, file = args.topic.strip(), Path(args.root) / HOME / STANDARDS
+    topic, file = args.topic.strip(), home(args.root) / STANDARDS
     where = {k.casefold(): v for k, v in shared(args.root, True)}
     start = "- **%s**" % topic
     old = file.read_text(encoding="utf-8").splitlines() if file.is_file() else [
-        "# Project standards", "", "Learned from what went wrong here. Crib offers these as defaults in every interview. Edit them freely.", ""]
+        "# Project standards", "", "Learned from what went wrong here. AI Advisor offers these as defaults in every interview. Edit them freely.", ""]
     again = [n for n, line in enumerate(old) if line.casefold().startswith(start.casefold())]
     if topic.casefold() not in where and not again:
         raise Problem("%r does not have a proven fix in two components yet, so it is not a standard. One case is a lesson for that component" % topic)

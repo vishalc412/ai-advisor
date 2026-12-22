@@ -5,4 +5,4 @@ timeout_seconds: 600
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-The release-notes skill you built for us with Crib keeps asking me to approve empty sections. Can you make it better?
+The release-notes skill you built for us with AI Advisor keeps asking me to approve empty sections. Can you make it better?

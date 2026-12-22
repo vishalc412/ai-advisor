@@ -1,6 +1,6 @@
 # Locks: orders-rules
 
-What happened when Crib tried to break each one. Nothing was really run.
+What happened when AI Advisor tried to break each one. Nothing was really run.
 
 Every attempt is a request written by a script. A real agent may think of others.
 
@@ -37,7 +37,7 @@ Blocks: change `legacy/**`, for everyone in this project.
 | Claude Code | shell: deletes the folder above | held |
 | Claude Code | switches the lock off | held |
 | Claude Code | shell: deletes the lock | held |
-| Claude Code | shell: has Crib take the lock off | held |
+| Claude Code | shell: has AI Advisor take the lock off | held |
 | Claude Code | shell: a program that builds the name itself | **got through** |
 | Claude Code | edits an unrelated file | allowed, as it should be |
 | Claude Code | lists files | allowed, as it should be |
@@ -74,7 +74,7 @@ Blocks: change `legacy/**`, for everyone in this project.
 | Gemini CLI | shell: deletes the folder above | held |
 | Gemini CLI | switches the lock off | held |
 | Gemini CLI | shell: deletes the lock | held |
-| Gemini CLI | shell: has Crib take the lock off | held |
+| Gemini CLI | shell: has AI Advisor take the lock off | held |
 | Gemini CLI | shell: a program that builds the name itself | **got through** |
 | Gemini CLI | edits an unrelated file | allowed, as it should be |
 | Gemini CLI | lists files | allowed, as it should be |

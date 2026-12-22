@@ -65,4 +65,4 @@ Write one when the result must be the same every time, or when the agent would o
 - Use what the project already has; otherwise the Python standard library.
 - Print a short result, say what failed and how to fix it, and use exit codes.
 - Preview by default. Require a flag for anything that changes or deletes.
-- Run it yourself once, including on bad input, before you build. Keep trial output in a temporary folder, because `.crib-ai-component-builder/` gets committed.
+- Run it yourself once, including on bad input, before you build. Keep trial output in a temporary folder, because `.ai-advisor/` gets committed.

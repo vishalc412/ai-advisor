@@ -15,7 +15,7 @@ import check  # noqa: E402
 import formats  # noqa: E402
 import locks  # noqa: E402
 import record as records  # noqa: E402
-from common import (BUILDABLE, SOURCE_FILE, Problem, as_list, ids_in, in_round, lines_outside_code, load, quoted, run,  # noqa: E402
+from common import (BUILDABLE, OLD_NAMES, SOURCE_FILE, Problem, as_list, ids_in, in_round, lines_outside_code, load, quoted, run,  # noqa: E402
                     split_frontmatter, strip_marks, workspace)
 
 HOSTS = formats.HOSTS
@@ -221,8 +221,11 @@ def test_sheet(folder, name):
 
 def merge_block(existing, name, text):
     """Replace or append only this record's own section of a shared instruction file."""
-    start, end = "<!-- crib-ai-component-builder:%s:start -->" % name, "<!-- crib-ai-component-builder:%s:end -->" % name
+    start, end = "<!-- ai-advisor:%s:start -->" % name, "<!-- ai-advisor:%s:end -->" % name
     block = "%s\n%s\n%s" % (start, text.strip(), end)
+    for old in OLD_NAMES:  # a section from before the rename is replaced, not added a second time
+        for edge in ("start", "end"):
+            existing = existing.replace("<!-- %s:%s:%s -->" % (old, name, edge), start if edge == "start" else end)
     if existing.count(start) != existing.count(end) or existing.count(start) > 1:
         raise Problem("the shared instruction file has damaged markers for %s; repair them by hand" % name)
     if start in existing:
@@ -247,7 +250,8 @@ def write(root, folder, out, shared, replace, dry, unlocked=False):
                 clashes.append(path)
     folders = {str(Path(p).parent) for p in out if p.endswith("/SKILL.md")}
     for path in built:
-        gone = unlocked and path.startswith((".agents/guards/", ".github/hooks/crib-"))
+        renamed = path.startswith(".github/hooks/crib-") and any(p.startswith(".github/hooks/ai-advisor-") for p in out)
+        gone = renamed or unlocked and path.startswith((".agents/guards/", ".github/hooks/ai-advisor-", ".github/hooks/crib-"))
         if path not in out and (gone or any(path.startswith(f + "/") for f in folders)) and (root / path).is_file():
             (stale if digest((root / path).read_bytes()) == built[path] else clashes).append(path)
     if clashes and not replace:

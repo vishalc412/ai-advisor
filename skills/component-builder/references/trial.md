@@ -8,7 +8,7 @@ Follow [testing.md](testing.md). For the trial, the cases tagged `output` matter
 
 Write the request the way they would type it today, without telling the model how to do the job. A request that already contains the rules hides the gap.
 
-If a line in `.crib-ai-component-builder/STANDARDS.md` fits this job, add a case for it too. Write the rule only if that case fails, and record the line as `repo` evidence.
+If a line in `.ai-advisor/STANDARDS.md` fits this job, add a case for it too. Write the rule only if that case fails, and record the line as `repo` evidence.
 
 Show them the checks, and ask: "If it passed all of these, would you be happy?" Fix the checks until the answer is yes.
 

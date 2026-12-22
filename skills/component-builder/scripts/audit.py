@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
-from common import HOME, Problem, lines_outside_code, run, split_frontmatter  # noqa: E402
+from common import HOME, OLD_NAMES, Problem, lines_outside_code, run, split_frontmatter  # noqa: E402
 
 SKILL_HOMES = (".claude/skills", ".agents/skills", ".github/skills", ".cursor/skills", ".gemini/skills", "skills")
 AGENTS = (".claude/agents/**/*.md", ".github/agents/*.md", ".cursor/agents/*.md", ".gemini/agents/*.md",
@@ -16,7 +16,7 @@ AGENTS = (".claude/agents/**/*.md", ".github/agents/*.md", ".cursor/agents/*.md"
 INSTRUCTIONS = (".claude/CLAUDE.md", ".github/copilot-instructions.md", ".github/instructions/**/*.instructions.md",
                 ".claude/rules/**/*.md", ".cursor/rules/**/*.mdc", ".cursorrules", ".windsurf/rules/*.md")
 ANYWHERE = ("CLAUDE.md", "AGENTS.md", "GEMINI.md")
-SKIP = {".git", "node_modules", "vendor", "dist", "build", ".venv", "venv", HOME}
+SKIP = {".git", "node_modules", "vendor", "dist", "build", ".venv", "venv", HOME, *("." + n for n in OLD_NAMES)}
 SKILL_LIMITS = (500, 5000)  # the Agent Skills guidance; this tool's own builds stay under 100 lines
 INSTRUCTION_LINES = 200     # Claude Code's guidance for CLAUDE.md
 VAGUE = re.compile(r"best practices?|clean code|high[- ]quality|production[- ]ready|world[- ]class|be careful|"
