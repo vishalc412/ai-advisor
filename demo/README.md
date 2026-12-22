@@ -51,3 +51,4 @@ To repeat the trial and comparison with your own Claude Code, add `--yes` to the
 | `evidence/` | the hand runs and their grading |
 | `verdicts.py` | turns the hand runs into verdicts |
 | `console/` | the local console, and the script that makes the recorded page |
+| `video/` | the narrated video: script, voiceover, recorder and assembly |

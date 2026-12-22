@@ -76,6 +76,10 @@ footer{color:var(--soft);font-size:14px}
   <p class="by">Presented by The Knowledge Crib</p>
   <h1>AI Advisor builds only what your coding agent gets wrong</h1>
   <p class="lede">Six short scenes on Northwind Freight, an invented company. AI Advisor audits what the team has, tries each job on the plain model first, builds the gap, locks every "never", attacks its own locks, and proves the result with and without.</p>
+  <div id="vid" hidden style="margin:18px 0 8px">
+    <video id="vidplayer" controls preload="metadata" playsinline style="width:100%;max-width:1100px;display:block;background:#000"></video>
+    <p class="note" style="margin-top:8px">The whole run in six minutes, narrated: recorded from the live console, with an AI voiceover and captions. Trial and comparison runs were made by hand and are labelled in the video. Below, step through the same run scene by scene.</p>
+  </div>
   <p class="note" id="mode"></p>
   <div class="top">
     <div class="sheet stage">
@@ -251,6 +255,7 @@ async function boot(){
   const m = /^#scene-(\d)$/.exec(location.hash);
   if (m && data.phases[+m[1]]) scene = +m[1];
   figs(); chips(); draw();
+  if (window.DEMO_VIDEO){ $("vid").hidden = false; $("vidplayer").src = window.DEMO_VIDEO; }
   if (!live && !m){ shown = 0; }
 }
 boot();
