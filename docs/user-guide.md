@@ -1,0 +1,265 @@
+# User guide
+
+For anyone who wants a skill, an agent, an instruction file or a lock for their coding agent. It covers version 0.6.0.
+
+- [Install](#install)
+- [Your first component](#your-first-component)
+- [What Crib can build](#what-crib-can-build)
+- [How the conversation goes](#how-the-conversation-goes)
+- [Locks: making "never" hold](#locks-making-never-hold)
+- [Is it any good? Results and what they mean](#is-it-any-good-results-and-what-they-mean)
+- [Improving something you built](#improving-something-you-built)
+- [Checking what you already have](#checking-what-you-already-have)
+- [What it costs](#what-it-costs)
+- [Files, privacy and removal](#files-privacy-and-removal)
+- [When something goes wrong](#when-something-goes-wrong)
+
+## Install
+
+You need Python 3.9 or later. The automatic trial and comparison also need Claude Code. With another coding agent, Crib gives you the same test cases to run by hand. Linux and macOS are tested; Windows is not.
+
+### Claude Code
+
+In your computer's terminal, not in a chat:
+
+```
+claude plugin marketplace add vishalc412/crib-builder
+claude plugin install crib-ai-component-builder@knowledge-crib
+```
+
+Or type the same thing inside Claude Code, one line at a time:
+
+```
+/plugin marketplace add vishalc412/crib-builder
+/plugin install crib-ai-component-builder@knowledge-crib
+```
+
+Then restart Claude Code. To check it, run `claude plugin list` and look for `crib-ai-component-builder`, version 0.6.0, enabled.
+
+### Other coding agents
+
+Download [the repository](https://github.com/vishalc412/crib-builder) and copy its folder `skills/component-builder` into `.agents/skills/` in your project. If you have Node.js, this does the same:
+
+```
+npx skills add vishalc412/crib-builder
+```
+
+### Update or remove
+
+In Claude Code, to update and then to remove:
+
+```
+claude plugin marketplace update knowledge-crib
+claude plugin update crib-ai-component-builder@knowledge-crib
+```
+
+```
+claude plugin uninstall crib-ai-component-builder@knowledge-crib
+```
+
+In other coding agents, copy the folder again, or delete it.
+
+After an update, build every component that has a lock again. Uninstalling does not touch what you built. A lock stays on until you [take it off](#taking-a-lock-off).
+
+## Your first component
+
+1. Open Claude Code in your project and type `/crib-ai-component-builder:component-builder`. In Codex, type `$component-builder`. In any other coding agent, say "use the component-builder skill".
+2. Pick from the menu, or say what you need: "Create a skill that writes our release notes."
+3. Answer its questions. Have a real example ready if you can, such as last month's release notes. That helps more than any description.
+4. Read the summary. Nothing is built until you say yes.
+5. Try the result in a new session, with a real task.
+
+You can skip the menu and simply ask. If your coding agent answers without Crib, call it by name as in step 1.
+
+## What Crib can build
+
+| You need | It builds |
+|---|---|
+| Know-how for some tasks, in your main conversation | a skill |
+| A separate worker with limited access or its own context | an agent |
+| A short rule that matters in almost every task | an instruction file entry |
+| One task, now and then, started by hand | a prompt |
+| Something that must never happen | a lock |
+| One job that needs several of these | a bundle |
+| Something the model already does well | nothing, and it tells you so |
+
+It can also design other hooks, MCP servers and scripts with you. Those are made by hand, not generated.
+
+You do not have to know which one you need. Describe the job, and Crib recommends one, names the runner-up, and says what would change its mind.
+
+### Which coding agents get what
+
+| | Skill | Agent | Instructions | Locks |
+|---|---|---|---|---|
+| Claude Code | yes | yes | yes | yes |
+| GitHub Copilot | yes | yes | yes | yes, after you trust the folder |
+| OpenAI Codex | yes | yes | yes | yes, after you trust the lock |
+| Gemini CLI | yes | yes | yes | yes |
+| Cursor | yes | yes | yes | no |
+| Windsurf, Pi | yes | written as a skill, with no limits on tools | yes | no |
+
+## How the conversation goes
+
+1. **It looks first.** It reads what you gave it, so it asks only what it cannot find out.
+2. **It recommends what to build.** You choose.
+3. **It interviews you,** at most four questions at a time. A clear request gets few questions or none. A rough idea gets more.
+4. **It tries the job without help.** It writes a few test cases and offers to run them on the plain model. What the model gets wrong is what Crib builds. You can decline.
+5. **You agree on a summary.**
+6. **It writes and builds the files,** then attacks every lock.
+7. **It offers a comparison,** with and without the component.
+8. **Later, it learns from use.**
+
+**When you disagree with it.** Crib shows what you gain, what could go wrong, how hard it is to change later, and a safer way. Then you decide. It warns once per choice.
+
+**When you are in a hurry.** Say "enough, build it". It lists what is still open with its own answers, and asks for one yes. Those answers are marked as assumptions.
+
+**When you have no example yet.** That is fine. Crib works from documentation, marks each guess, and plans a first trial that tests the guesses.
+
+**Coming back later.** Start Crib in the same project. It finds your earlier work and offers to continue.
+
+## Locks: making "never" hold
+
+An instruction asks; a lock stops. Say, for example:
+
+> Make sure no agent can ever push to git, change `db/prod`, or read `.env`.
+
+Crib checks every tool call against the lock before it runs. A lock can hold:
+
+| Kind | Example |
+|---|---|
+| a file that must not change | `db/prod/**` |
+| a file that must stay unseen | `.env` |
+| a command that must not run | `git push` |
+| a tool that must not be used | `mcp__github__merge*` |
+
+After the build, Crib tries to break each lock and reports the result:
+
+| Report | Meaning |
+|---|---|
+| `HELD` | It stopped every attempt. |
+| `HELD, 1 GAP` | It stopped everything except what the report names. Read that gap. |
+| `NO LOCK` | No machine can block this. The report names what the rule rests on instead. |
+| `NOT ACTIVE UNTIL TRUSTED` | You still have to trust it, as described below. |
+| `NOT LOCKED` | This coding agent cannot be locked by Crib. There the rule is only an instruction. |
+| `BROKEN` | Something got through that should not. Do not use it yet. |
+| `too strict` | It stopped ordinary work. The pattern is probably too wide. |
+
+### Know this before you rely on one
+
+- **A lock is not a sandbox.** A program can always put a file name together in a way the lock cannot see. For anything you cannot undo, also use something outside the project: branch protection, or a read-only account.
+- **It applies to everyone's agents in this project,** you included, unless it belongs to one agent. In Copilot and Gemini CLI, a lock for one agent also holds for all of them.
+- **Every teammate needs `python3`.** Without it, every tool call is blocked.
+- **Codex and Copilot ignore a new lock until you trust it, and do not say so.** In Codex, open `/hooks` and trust it. In Copilot, say yes when it asks to trust the folder, and add `--trust-folder` to `copilot -p`.
+- **Test it once yourself.** Ask your agent for the forbidden thing and see that it is stopped.
+
+### Taking a lock off
+
+Only a person can do this. Ask Crib to unlock it. It gives you one command, ending in `--unlock`, to run in your own terminal.
+
+## Is it any good? Results and what they mean
+
+**The status after a build** says where the rules come from, not whether they help.
+
+| Status | Meaning |
+|---|---|
+| `UNPROVEN` | Some rules are guesses that nobody has tested yet, or nothing comes from real use. Fine for a first trial. |
+| `GROUNDED` | The rules rest on real examples or results. |
+| `NEEDS REWORK` | Real use showed that something it relies on is wrong. |
+| `LOCKS ONLY` | There are only locks, so there is nothing else to judge. |
+
+**The verdict after a comparison** says whether it helped, on your cases, with that model.
+
+| Verdict | What to do |
+|---|---|
+| `KEEP` | Use it. |
+| `TRIM` | Some checks pass without it too. Cut the rules that exist only for those. |
+| `DO NOT KEEP` | The model does as well, or better, without it. You have saved yourself some upkeep. |
+| `NOT SETTLED` | Too few runs to tell. This is common. Run more, or treat it as unknown. |
+
+## Improving something you built
+
+Ask "what went wrong with the release-notes skill?" If the menu shows "Improve or continue earlier work", you can pick that instead.
+
+1. **Crib looks for trouble:** failed checks, and guesses that turned out wrong. It asks before reading your past sessions, because they can hold private text.
+2. **It suggests at most three fixes.** Removing a rule is one of the possible fixes. So is leaving it alone.
+3. **It writes a test that shows the mistake,** and you agree to the plan.
+4. **It freezes the old version and its tests,** changes the source, and runs both versions on the same tests.
+5. **You keep the new version or drop it.**
+
+| Result | Meaning |
+|---|---|
+| `KEEP THE NEW VERSION` | It fixes what it was written for. Read any doubt it adds. |
+| `KEEP THE SHORTER VERSION` | Nothing got worse with fewer words. |
+| `NOT SETTLED` | The runs do not show a clear difference. |
+| `DROP IT` | It is worse, or the old version already passed. |
+
+It never changes anything on its own, and this route can never loosen a lock or give an agent more access.
+
+If the same trouble is fixed in two components, Crib offers to save one line in `.crib-ai-component-builder/STANDARDS.md`. Later interviews start from it.
+
+## Checking what you already have
+
+Ask "audit my skills and agents", or run the free check yourself from a copy of this repository:
+
+```
+python3 -I skills/component-builder/scripts/audit.py path/to/your/project
+```
+
+| Level | Meaning |
+|---|---|
+| `RISK` | could leak a secret, run a stranger's code, or hide text from you |
+| `FIX` | broken: it will not load, or points at something missing |
+| `IMPROVE` | works, but costs more or helps less than it could |
+
+It changes nothing. In a conversation, Crib also looks for conflicting rules and facts that are out of date.
+
+## What it costs
+
+Crib is free. The conversation uses your coding agent's normal quota. Three things start extra agent runs, and Crib shows the number and waits for your yes each time:
+
+- the trial without help
+- the comparison with and without
+- the comparison of an old and a new version
+
+For example, 3 cases x 3 runs x 2 = 18 agent runs, plus short calls to judge the answers. The build, the lock attack, the audit and looking for trouble start no agent runs.
+
+## Files, privacy and removal
+
+| Where | What |
+|---|---|
+| `.claude/`, `.agents/skills/`, `.github/`, `.cursor/`, `.gemini/`, `.codex/` | the finished files, for the coding agents you chose |
+| `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.github/copilot-instructions.md` | a marked section, if you built instructions. Your own text around it stays |
+| `prompts/` | prompts |
+| `.agents/guards/` | the locks |
+| `.crib-ai-component-builder/<name>/` | your decisions, the source, the tests and the results |
+
+**Commit `.crib-ai-component-builder/`.** Its `DECISIONS.md` explains why each rule exists. It holds your own words, so read it before you make a repository public.
+
+**Privacy.** Crib has no server and collects nothing. Its scripts make no network calls of their own, but the trial and the comparisons send your test cases to the model through Claude Code. Past sessions are read only after your yes, on your computer, for this project only. Crib hides the secrets it recognises, which is not all of them, and what it finds becomes part of your conversation with your coding agent.
+
+**To change a component,** ask Crib, or edit its source in `.crib-ai-component-builder/<name>/src/` and build again. If you edit a finished file by hand, the next build stops and shows you the file. There is one exception: text inside Crib's own section of a shared file, such as `AGENTS.md`, is replaced without a warning.
+
+**To remove a component:**
+
+1. Take off its locks first, as [described above](#taking-a-lock-off).
+2. Delete the files listed in `.crib-ai-component-builder/<name>/built.json`.
+3. Delete its section in `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` or `.github/copilot-instructions.md`, if it has one.
+4. Delete `.crib-ai-component-builder/<name>/`.
+
+## When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| `zsh: no such file or directory: /plugin` | `/plugin …` works only inside Claude Code. In a terminal, use `claude plugin …`. |
+| `Operation not permitted` or `EPERM` during the install | The command ran inside a coding agent's sandbox. Run it in your own terminal. |
+| The plugin is not found | Run `claude plugin marketplace update knowledge-crib`, then install again. |
+| It is installed, but nothing happens | Restart Claude Code, then call `/crib-ai-component-builder:component-builder`. |
+| Your agent does the job without Crib | Call it by name. It does not always start by itself, most often for "write a CLAUDE.md". |
+| Every tool call is blocked | `python3` is probably missing on this computer. A lock blocks when it cannot run. |
+| `Blocked: the lock … cannot read this command` | The command was too complicated to check. Ask the agent to write it more simply. |
+| A lock does nothing in Codex or Copilot | It is not trusted yet. See [Locks](#know-this-before-you-rely-on-one). |
+| The build stops on a file it did not write | Look at that file. If you do not need your version, tell Crib to replace it. |
+| `a round of improvement is open` | Finish it first: tell Crib to keep or drop the new version. |
+| `You have exceeded your monthly quota` | Your coding agent's plan is used up. Wait for it to reset, or use another agent. |
+
+Still stuck? Open an issue at <https://github.com/vishalc412/crib-builder/issues> with the message you saw. Remove anything private first.

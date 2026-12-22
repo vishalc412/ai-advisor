@@ -6,6 +6,8 @@ Tell Crib AI Component Builder what you need. It interviews you, tries the job w
 
 Part of the Knowledge Crib family.
 
+**Guides:** [user guide](docs/user-guide.md) · [developer guide](docs/developer-guide.md) · [release notes](docs/release-notes.md)
+
 ## What it does
 
 1. **Interviews you first.** It asks for real examples, your own templates and sample data, and builds only after you approve a short summary of what you both agreed. A clear request gets a short interview, and a rough idea gets a longer one.
