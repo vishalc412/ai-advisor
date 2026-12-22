@@ -15,7 +15,7 @@ import check  # noqa: E402
 import formats  # noqa: E402
 import locks  # noqa: E402
 import record as records  # noqa: E402
-from common import (BUILDABLE, SOURCE_FILE, Problem, as_list, ids_in, lines_outside_code, load, quoted, run,  # noqa: E402
+from common import (BUILDABLE, SOURCE_FILE, Problem, as_list, ids_in, in_round, lines_outside_code, load, quoted, run,  # noqa: E402
                     split_frontmatter, strip_marks, workspace)
 
 HOSTS = formats.HOSTS
@@ -80,7 +80,7 @@ def unproven(record, used):
     if not rows:
         return ""
     return ("These points are assumptions that have not been tested in real use. Before relying on one, check it against "
-            "the project in front of you. Tell the user which ones this run confirmed or contradicted.\n\n"
+            "the project in front of you. Bring one up only when what you see contradicts it.\n\n"
             + "\n".join(rows) + "\n")
 
 
@@ -340,6 +340,8 @@ def main():
     p.add_argument("--unlock", action="store_true", help="for a person: allow this build to take off or change an installed lock")
     args = p.parse_args()
     root, folder = Path(args.root), workspace(args.root, args.name)
+    if in_round(args.root, args.name) and not args.dry_run:
+        raise Problem("a round of improvement is open, and its result is not accepted yet. Close it first with retro.py keep or drop")
     hosts = formats.parse_hosts(args.hosts)
     done = prepare(root, args.name, hosts)
     looser = locks.loosened(root, done["record"])

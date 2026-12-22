@@ -60,6 +60,8 @@ Instruction files can be compared too: the runner ignores `CLAUDE.md`, so their 
 
 No Claude Code? The build writes `TESTS.md`, the same cases as a checklist for any coding agent. To compare, give the same request to two fresh sessions, with and without it, and let the developer compare them without knowing which is which. Call that an impression, not proof.
 
+A case tagged `held-out` is one that nobody looks at while changing the component. It shows whether an improvement also works beyond the tests it was written for. See [retro.md](retro.md).
+
 ## The first real trial
 
 1. Use the target and the restore plan agreed in the final review.

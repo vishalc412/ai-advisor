@@ -14,7 +14,7 @@ Hi, I'm Crib AI, your component builder. How can I help you today?
 3. Write instructions: CLAUDE.md, AGENTS.md, GEMINI.md, Copilot or Cursor rules
 4. Audit what I have: check existing skills, agents and instructions
 5. Something else: describe it in your own words, and I'll suggest what to build
-6. Continue earlier work: <names>
+6. Improve or continue earlier work: <names>
 
 Pick a number, or just tell me what you need.
 ```
@@ -28,7 +28,7 @@ Then wait. Do not open a record or read the project in depth before they answer.
 | 1, 2 or 3 | Ask "What should it do for you? A rough idea is enough." Then step 1. |
 | 4 | [audit.md](audit.md) |
 | 5, or not sure | Ask what takes too long or keeps going wrong. Then step 1. |
-| 6 | That record's `DECISIONS.md`, and what is still open |
+| 6 | That record's `DECISIONS.md` and what is still open. If it is finished, [retro.md](retro.md); `retro.py look` without a name says where trouble was seen |
 
 ## They already said what they need
 

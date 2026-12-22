@@ -55,6 +55,11 @@ def loosened(root, record):
         old = ast.literal_eval(line.group(1)) if line else []
     except (ValueError, SyntaxError):
         raise Problem("%s was changed by hand; compare it with the record first" % file)
+    return lost(old, record)
+
+
+def lost(old, record):
+    """The old rules that the locks on record no longer cover."""
     return ["%s %s" % (r["kind"], r["match"]) for r in old if not any(
         n["kind"] == r["kind"] and n["agent"] in ("", r.get("agent", "")) and covers(n["match"], r["match"], r["kind"]) for n in rules(record))]
 
