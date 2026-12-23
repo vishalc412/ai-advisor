@@ -24,7 +24,7 @@ def pump(sec):
             ev.append([round(time.time()-t0,3),base64.b64encode(d).decode()]); stream.feed(d); last=time.time()
 def text(): return '\n'.join(screen.display)
 def mark(k,**x): marks.append(dict(t=round(time.time()-t0,3),k=k,**x)); print(marks[-1]['t'],k,str(x)[:100],flush=True)
-def settle(limit=170):
+def settle(limit=900):  # building and testing can take minutes
     end=time.time()+limit; calm=0
     while time.time()<end:
         pump(0.5); s=text()
