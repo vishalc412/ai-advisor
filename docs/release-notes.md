@@ -45,16 +45,27 @@ A test of whole conversations showed the weak point of 0.8.0: it asked well, but
 
 **What it can build**
 
-- **MCP servers.** It writes a small server, connects it for five coding agents, starts it and calls a tool. A server that already runs somewhere is connected too.
+- **MCP servers.** It writes a small server, connects it for five coding agents, starts it and calls a tool with real values. A server that already runs somewhere is connected too. What you added to an entry stays, and a server of yours with the same name is never replaced without asking.
 - **Scripts,** for CI, for a git hook or for a person, with their test. They live in your project, in one copy.
-- **Prompts** become a command that you start by name in every coding agent.
-- **Locks in Cursor.** This is new, and has not been seen working inside Cursor. Try it once: `python3 tests/live_check.py cursor`.
+- **Prompts** become a command that you start by name. The last message says how in each coding agent.
+- **Locks in Cursor.** This is new, and has not been seen working inside Cursor. Try it once: `python3 tests/live_check.py --by-hand cursor`.
+- **Reviewers that run commands but do not edit.** The new access level `check` gives an agent `git diff` and the tests, but no edit tool. In Codex and Cursor it runs in their read-only mode; elsewhere a command could still change a file, and the build says so.
 - **For Windsurf and Pi,** which cannot run a lock, the rule is now written into `AGENTS.md`.
 
 **Safer builds**
 
 - **All or nothing.** One command checks everything, lists every problem at once, and builds. If something cannot be written, such as in a sandbox, nothing changes, and it tells you what to run.
-- **No hollow components.** Text that is mostly general advice, a command that your project does not have, or the wrong package manager stops the build.
+- **No hollow components.** Text that is mostly stock advice, a package script, file or `make` target that your project does not have, or the wrong package manager stops the build. It knows the common forms, not every one.
+- **No secrets in committed files.** Passwords, tokens, keys and addresses with a password stop the build in every file it writes, and in `design.json`. The audit finds them too. It knows common forms only.
+- **Links are understood.** When `CLAUDE.md` is a link to `AGENTS.md`, or one skill folder is a link to another, there is one file and it gets the text once.
+- **Tests you sharpened by hand stay,** also when you build again.
+
+**Better locks**
+
+- "Never force push" also stops `git push -f`, `--force-with-lease` and `git push origin +main`. The same goes for the short and long form of other common options. For an option it does not know, the build says that only this spelling is locked.
+- Deleting or moving a folder with a locked file in it is stopped for connected tools and for Cursor's delete tool as well.
+- A lock on a tool name that no coding agent uses is refused. Before, it was reported as held and stopped nothing.
+- The line that takes a lock off now works after a change in `design.json`.
 
 **Changed for you**
 
@@ -62,7 +73,7 @@ A test of whole conversations showed the weak point of 0.8.0: it asked well, but
 - **Build components with a lock again** to get the lock in Cursor too.
 - Your saved decisions keep working. A prompt becomes a skill the next time you build it, and the build removes the old file in `prompts/` unless you edited it.
 
-**Checked:** see [What has been tested](../README.md#what-has-been-tested). On the same eight requests, the files were there after two or three messages (0.8.0: four to six), in 8 to 17 steps of the agent (18 to 44), for $0.35 to $0.63 a conversation ($0.81 to $3.40).
+**Checked:** see [What has been tested](../README.md#what-has-been-tested). On the same eight requests, the files were there after two or three messages (0.8.0: four to six), in 8 to 17 steps of the agent (18 to 44), for $0.35 to $0.63 a conversation ($0.81 to $3.40). Two reviewers then tried to break the scripts and followed the guides word for word. What they found was fixed before the release, with a test for each fault in the scripts; without the fixes, 28 of those tests fail. In the eight evals of the plugin itself, on Sonnet, every run with it passed. In four of them plain Claude Code passed as well.
 
 ## 0.8.0 A conversation, not a form
 
@@ -276,7 +287,7 @@ These apply to 0.9.0:
 - **Some harmless commands are blocked.** A lock on a file also stops a one-line program that only mentions its path, for example to print it.
 - **A folder named by one bare word,** such as `db`, is not seen right after a program the lock does not know, because it looks like a subcommand. In exchange, `vite build` and `kubectl get secrets` are no longer blocked.
 - **Codex and Copilot run without a new lock until you trust it,** and do not say so.
-- **Copilot:** the locks passed with scripted replies in Copilot CLI 1.0.105 and 1.0.129. A run on a real model since the 0.5.1 fix is still missing.
+- **Copilot:** the locks passed with scripted replies in Copilot CLI 1.0.105 and 1.0.129. A run on a real model since the 0.5.1 fix is still missing, and nobody has seen a lock work in VS Code.
 - **Cursor:** the lock is new. It stops the scripted attacks, but has not been seen working inside Cursor. Cursor does not tell a lock which MCP server a tool comes from, so a lock on all tools of one server is only text there.
 - **Windsurf and Pi** get no locks, only the rule in `AGENTS.md`.
 - **The automatic trial and comparisons** need Claude Code.

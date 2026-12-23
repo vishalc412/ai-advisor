@@ -14,6 +14,7 @@ from pathlib import Path
 from queue import Empty, Queue
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check  # noqa: E402
 from common import Problem, load, quoted, read_json, read_text, run, workspace  # noqa: E402
 from formats import HOSTS  # noqa: E402
 
@@ -21,6 +22,9 @@ FIELDS = {"command", "args", "env", "url", "headers", "tools"}
 PLACES = {"claude": ".mcp.json", "copilot": ".mcp.json", "cursor": ".cursor/mcp.json", "gemini": ".gemini/settings.json",
           "codex": ".codex/config.toml"}
 VARIABLE = re.compile(r"\$\{([A-Z][A-Z0-9_]*)\}")
+SECRET_NAME = re.compile(r"auth|key|token|secret|password|cookie|credential", re.I)
+FILLED_IN = re.compile(r"(?:(?:Bearer|Basic|Token|ApiKey|Key) )?(?:[\w.-]+=)?%s(?:; ?[\w.-]+=%s)*" % (VARIABLE.pattern, VARIABLE.pattern))
+SERVERS = "#server:"  # built.json remembers what was written about a server as <settings file>#server:<name>
 EXAMPLE = '{"command": "python3", "args": ["tools/bookings/server.py"], "env": ["BOOKINGS_URL"], "tools": ["find_booking"]}'
 
 
@@ -28,76 +32,151 @@ def read_spec(file):
     """The one description of a server, which holds names of secrets and never their values."""
     if not file.is_file():
         raise Problem("write %s first, such as %s" % (file, EXAMPLE))
-    spec, errors = read_json(file), []
+    spec, errors = {k: v for k, v in read_json(file).items() if v is not None}, []
     errors += ["MCP.json: unknown field %r; the fields are: %s" % (k, ", ".join(sorted(FIELDS))) for k in spec if k not in FIELDS]
     if bool(spec.get("command")) == bool(spec.get("url")):
         errors.append("MCP.json: needs either command (a program on this computer) or url (a server somewhere else)")
     if not isinstance(spec.get("env", []), list) or any(not re.fullmatch(r"[A-Za-z_]\w*", str(v)) for v in spec.get("env", [])):
         errors.append("MCP.json: env is a list of variable names, such as [\"BOOKINGS_URL\"]. Never write a value: this file is committed")
-    if not isinstance(spec.get("args", []), list) or not isinstance(spec.get("headers", {}), dict):
-        errors.append("MCP.json: args is a list and headers is an object")
-    elif [v for k, v in spec.get("headers", {}).items() if re.search("auth|key|token|secret", k, re.I) and not VARIABLE.search(str(v))]:
-        errors.append("MCP.json: a header holds a secret itself; write it as ${NAME_OF_THE_VARIABLE}")
-    if re.search(r"://[^/\s:@]+:[^/\s@$]+@", json.dumps(spec)):
-        errors.append("MCP.json: an address holds a password; pass it in an environment variable")
-    return spec, errors
+    args, headers = spec.get("args", []), spec.get("headers", {})
+    texts = [spec.get("command", ""), spec.get("url", ""), *(args if isinstance(args, list) else [0]), *(headers.values() if isinstance(headers, dict) else [0])]
+    if not all(isinstance(t, str) for t in texts + (spec["tools"] if isinstance(spec.get("tools", []), list) and "tools" in spec else [])):
+        errors.append("MCP.json: command and url are texts, args and tools are lists of texts, and headers is an object of texts. Put quotes around numbers")
+        return spec, errors
+    if [v for k, v in headers.items() if SECRET_NAME.search(k) and not FILLED_IN.fullmatch(v)]:
+        errors.append("MCP.json: a header holds a secret itself; write it as ${NAME_OF_THE_VARIABLE}, such as Bearer ${DOCS_TOKEN}")
+    given = [(a.partition("=")[0], a.partition("=")[2] or b) for a, b in zip(args, args[1:] + [""])]  # --token=x and --token x
+    if [v for option, v in given if re.fullmatch(r"-.*(?:key|token|secret|password)", option, re.I) and v and not (
+            v.startswith("-") or VARIABLE.search(v) or re.fullmatch(r"[\w./~-]+\.\w{2,5}", v))]:
+        errors.append("MCP.json: an argument holds a secret itself; let the server read it from an environment variable, and name that in env")
+    if re.search(r"://[^/\s:@]+:[^/\s@$]+@", json.dumps(spec)) or re.search(r"[?&][^=&]*(?:key|token|secret|password)[^=&]*=(?!\$\{)[^&]", spec.get("url", ""), re.I):
+        errors.append("MCP.json: an address holds a password or a key; pass it in an environment variable")
+    return spec, errors or ["MCP.json: %s" % why for why in check.secrets(json.dumps(spec))]
 
 
 def entry(host, spec):
     """One server in the words of one coding agent."""
     mark = {"cursor": "${env:%s}", "gemini": "$%s"}.get(host, "${%s}")
+
+    def said(text):
+        return VARIABLE.sub(lambda m: mark % m[1], text)
+
     if spec.get("url"):
-        out = {"httpUrl": spec["url"]} if host == "gemini" else {"url": spec["url"]} if host == "cursor" else {"type": "http", "url": spec["url"]}
+        url = said(spec["url"])
+        out = {"httpUrl": url} if host == "gemini" else {"url": url} if host == "cursor" else {"type": "http", "url": url}
         if spec.get("headers"):
-            out["headers"] = {k: VARIABLE.sub(lambda m: mark % m[1], v) for k, v in spec["headers"].items()}
+            out["headers"] = {k: said(v) for k, v in spec["headers"].items()}
     else:
         out = {} if host in ("cursor", "gemini") else {"type": "stdio"}
-        out.update({"command": spec["command"], "args": spec.get("args", [])})
+        out.update({"command": said(spec["command"]), "args": [said(a) for a in spec.get("args", [])]})
         if spec.get("env"):
             out["env"] = {v: mark % v for v in spec["env"]}
     return out
 
 
-def wire(text, host, name, spec, both=False):
-    """The settings file with this server in it, and everything else as it was."""
-    if host == "codex":
-        start, end = "# ai-advisor:%s:start" % name, "# ai-advisor:%s:end" % name
-        text = re.sub(r"\n*%s\n.*?%s\n?" % (re.escape(start), re.escape(end)), "\n", text, flags=re.S)
-        if re.search(r"^\[mcp_servers\.%s\]" % re.escape(name), text, re.M):
-            raise Problem(".codex/config.toml already has a server named %s; rename yours or take the old one out" % name)
-        lines = [start, "[mcp_servers.%s]" % name]
-        if spec.get("url"):
-            lines.append("url = %s" % quoted(spec["url"]))
-            token = re.fullmatch(r"Bearer \$\{(\w+)\}", spec.get("headers", {}).get("Authorization", ""))
-            lines += ["bearer_token_env_var = %s" % quoted(token[1])] if token else []
+def codex_lines(name, spec):
+    """The same server in the settings of Codex, which fills in a variable only as a whole header."""
+    if VARIABLE.search(json.dumps([spec.get("url", ""), spec.get("command", ""), spec.get("args", [])])):
+        raise Problem("Codex does not fill in ${NAME} in a command, its arguments or an address. Let the server read the variable itself, and name it in env")
+    lines = ["[mcp_servers.%s]" % name]
+    if not spec.get("url"):
+        lines += ["command = %s" % quoted(spec["command"]), "args = %s" % json.dumps(spec.get("args", []))]
+        return lines + (["env_vars = %s" % json.dumps(spec["env"])] if spec.get("env") else [])
+    lines.append("url = %s" % quoted(spec["url"]))
+    fixed, filled = {}, {}
+    for key, value in spec.get("headers", {}).items():
+        whole, token = VARIABLE.fullmatch(value), re.fullmatch(r"Bearer %s" % VARIABLE.pattern, value)
+        if token and key.lower() == "authorization":
+            lines.append("bearer_token_env_var = %s" % quoted(token[1]))
+        elif VARIABLE.search(value) and not whole:
+            raise Problem("Codex cannot send the header %s: it takes a variable only as the whole value, or as Bearer ${NAME} in Authorization. "
+                          "Put the whole value in the variable" % key)
         else:
-            lines += ["command = %s" % quoted(spec["command"]), "args = %s" % json.dumps(spec.get("args", []))]
-            lines += ["env_vars = %s" % json.dumps(spec["env"])] if spec.get("env") else []
-        return (text.strip("\n") + "\n\n" if text.strip() else "") + "\n".join(lines + [end]) + "\n"
+            (filled if whole else fixed)[key] = whole[1] if whole else value
+    for field, values in (("http_headers", fixed), ("env_http_headers", filled)):
+        lines += ["%s = { %s }" % (field, ", ".join("%s = %s" % (quoted(k), quoted(v)) for k, v in values.items()))] if values else []
+    return lines
+
+
+def edited(there, mine):
+    """Did somebody change what this tool wrote? What they added, and a shorter list of tools, is theirs to keep."""
+    return any(there.get(k) != v if not isinstance(v, dict) else not isinstance(there.get(k), dict) or any(there[k].get(x) != y for x, y in v.items())
+               for k, v in mine.items() if k != "tools")
+
+
+def wire(text, host, name, spec, both=False, was=None, replace=False):
+    """Return (the settings file with this server in it and everything else as it was, what was written). Without spec, take the server out."""
+    clash = Problem("%s already has a server named %s that this build did not write, or that somebody changed since. Show the user: rename one of "
+                    "them, or use --replace if they agree" % (PLACES[host], name))
+    if host == "codex":
+        text, start, end = text.replace("\r\n", "\n"), "# ai-advisor:%s:start" % name, "# ai-advisor:%s:end" % name
+        block = re.compile(r"\n*%s\n(.*?)\n%s\n?" % (re.escape(start), re.escape(end)), re.S)
+        there = block.search(text)
+        if there and was and there[1] != was and not replace:
+            raise clash
+        text = block.sub("\n", text)
+        if spec and re.search(r"^\[mcp_servers\.\"?%s\"?\]" % re.escape(name), text, re.M):
+            raise clash
+        lines = codex_lines(name, spec) if spec else []
+        added = "\n".join([start, *lines, end]) + "\n" if spec else ""
+        return (text.strip("\n") + "\n\n" if text.strip() and spec else text.strip("\n") + "\n" if text.strip() else "") + added, "\n".join(lines)
     try:
         data = json.loads(text) if text.strip() else {}
         servers = data.setdefault("mcpServers", {})
-        servers[name] = dict(entry(host, spec), **({"tools": ["*"]} if both else {}))
+        there, mine = servers.get(name), json.loads(was) if was else None
+        if there is not None and not isinstance(there, dict):
+            raise TypeError
     except (ValueError, AttributeError, TypeError):
         raise Problem("%s is not plain JSON in the shape its coding agent expects, so the server cannot be added safely; tidy it by hand first" % PLACES[host])
-    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    new = dict(entry(host, spec), **({"tools": ["*"]} if both else {})) if spec else {}
+    if there is not None and not replace and (edited(there, mine) if mine else there != new):
+        raise clash
+    if spec:
+        kept = {k: v for k, v in (there or {}).items() if k not in (mine or {}) or k == "tools"} if mine else {}
+        extra = {k: v for k, v in ((there or {}).get("env") or {}).items() if k not in mine.get("env", {})} if mine else {}
+        servers[name] = dict(new, **dict(kept, **({"env": dict(new.get("env", {}), **extra)} if extra else {})))
+    else:
+        servers.pop(name, None)
+        if not servers:
+            data.pop("mcpServers")
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n" if data else "", json.dumps(new, sort_keys=True)
 
 
-def connected(root, name, spec, hosts, pending):
-    """Return (settings files, notes). Another part of the same build may already have changed a file: that text is in pending."""
-    out, notes = dict(pending), []
-    for host in hosts:
-        path = PLACES.get(host)
-        if not path:
-            notes.append("%s: keeps its servers outside the project, so each person adds %s there" % (HOSTS[host]["label"], name))
-        elif not (host == "claude" and "copilot" in hosts):  # they share a file
-            file = Path(root) / path
-            out[path] = wire(out[path] if path in out else read_text(file) if file.is_file() else "", host, name, spec, host == "copilot")
-    wanted = spec.get("env", []) + VARIABLE.findall(json.dumps(spec.get("headers", {})))
-    if wanted:
-        notes.append("Each person sets %s in their own environment before starting the coding agent. Never commit the value" % ", ".join(dict.fromkeys(wanted)))
-    notes.append("The coding agent asks each person once whether to trust the new server %s; it does nothing until then" % name)
-    return out, notes
+def connected(root, servers, hosts, pending, built, replace=False):
+    """Return (settings files, notes, what to remember). Another part of the same build may already have changed a file: that text is in pending."""
+    out, notes, known = dict(pending), [], {}
+
+    def text(path):
+        file = Path(root) / path
+        return out[path] if path in out else read_text(file) if file.is_file() else ""
+
+    for name, spec in servers:
+        for host in hosts:
+            path = PLACES.get(host)
+            if not path:
+                notes.append("%s: keeps its servers outside the project, so each person adds %s there" % (HOSTS[host]["label"], name))
+            elif not (host == "claude" and "copilot" in hosts):  # they share a file
+                key = path + SERVERS + name
+                out[path], known[key] = wire(text(path), host, name, spec, host == "copilot", built.get(key), replace)
+        wanted = spec.get("env", []) + VARIABLE.findall(json.dumps([spec.get(k) for k in ("command", "args", "url", "headers")]))
+        if wanted:
+            notes.append("Each person sets %s in their own environment before starting the coding agent. Never commit the value" % ", ".join(dict.fromkeys(wanted)))
+        notes.append("The coding agent asks each person once whether to trust the new server %s; it does nothing until then" % name)
+    for key, was in built.items():  # a server that is gone or has another name now
+        path, _, name = key.partition(SERVERS)
+        if not name or key in known:
+            continue
+        if name in [n for n, _ in servers]:  # still connected for a coding agent that this build leaves alone
+            known[key] = was
+            continue
+        host = next(h for h, p in PLACES.items() if p == path)
+        try:
+            out[path] = wire(text(path), host, name, None, was=was, replace=replace)[0]
+            notes.append("%s: took out the connection to %s, which is not part of this any more" % (path, name))
+        except Problem:
+            known[key] = was
+            notes.append("%s still connects to %s, which is not part of this any more. Somebody changed that entry, so take it out by hand" % (path, name))
+    return out, notes, known
 
 
 class Server:
@@ -108,8 +187,8 @@ class Server:
         if lacking:
             print("NOTE  not set here: %s. The server may refuse to start" % ", ".join(lacking))
         try:
-            self.run = subprocess.Popen([spec["command"], *spec.get("args", [])], cwd=root, text=True, encoding="utf-8",
-                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            line = [VARIABLE.sub(lambda m: os.environ.get(m[1], m[0]), a) for a in (spec["command"], *spec.get("args", []))]
+            self.run = subprocess.Popen(line, cwd=root, text=True, encoding="utf-8", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         except OSError as error:
             raise Problem("cannot start %s: %s" % (spec["command"], error))
         self.lines, self.said, self.number = Queue(), [], 0
@@ -168,7 +247,9 @@ def attempt(spec, root, call, given):
             print("CALLED   %s: %s\n%s" % (call, "error" if result.get("isError") else "ok", "\n".join(
                 c.get("text", "[%s]" % c.get("type")) for c in result.get("content", []))[:3000]))
             bad = bad or bool(result.get("isError"))
-        print("WORKS" if not bad else "PROBLEM: see above")
+        reads = [t["name"] for t in tools if (t.get("annotations") or {}).get("readOnlyHint")] or [t["name"] for t in tools]
+        print("PROBLEM: see above" if bad else "WORKS" if call else "STARTS, BUT NOT TRIED: nothing was looked up yet. Add --call %s --with '{…}' with real "
+              "values" % reads[0])
         return 1 if bad else 0
     finally:
         server.run.stdin.close()

@@ -212,7 +212,7 @@ def old_project(root, name, target):
 
 def assemble(root, name, target):
     """Pack what was built, and its locks, as a plugin that the runner can load."""
-    done, record = prepare(root, name, ["claude"]), load(root, name)
+    done, record = prepare(root, name, ["claude"], replace=True), load(root, name)  # nothing is written here
     if not done["kinds"] & {"skill", "agent", "instructions"}:
         raise Problem("only skills, agents and instruction files can be proved this way")
     if done["errors"]:

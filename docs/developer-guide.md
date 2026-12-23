@@ -98,7 +98,7 @@ python3 -I $S/retro.py look release
 
 `make.py release` without a `design.json` prints an example of one. A test builds the example in the guide, so it cannot go stale.
 
-**After that, two ways to change it.** Change `design.json` or `src/` and run `make.py` again; it replaces the record and keeps the trial and the results you recorded. Once a component has lessons from an improvement round, `make.py` refuses, because `design.json` knows nothing of them: use `record.py`, change `src/`, and run `build.py`.
+**After that, two ways to change it.** Change `design.json` or `src/` and run `make.py` again; it replaces the record and keeps the trial, the results you recorded, and every test you changed by hand. If the change takes a lock off or narrows one, it stops and prints the `build.py … --unlock --design` line for a person. Once a component has lessons from an improvement round, `make.py` refuses, because `design.json` knows nothing of them: use `record.py`, change `src/`, and run `build.py`.
 
 **A trial before anything is agreed:** `design.json` needs only `goal`, `build` and `tests`. Run `make.py <name> --tests-only`, then `prove.py <name> --before`, which prints the size of the run and needs `--yes`.
 
@@ -169,9 +169,9 @@ A changed choice or lock cancels the approval, because nobody can agree to somet
 1. No improvement round may be open.
 2. The gate must be open.
 3. Every list item needs a marker such as `<!-- E1 -->`, on its own line or on a heading above it. A marker may not point at a rejected assumption.
-4. The free checks must pass, and a skill or agent needs test cases with the tags `should-trigger`, `should-not-trigger` and `output`. `substance()` refuses text that is mostly general advice, names a script the project lacks, or traces nothing to a source.
+4. The free checks must pass, and a skill or agent needs test cases with the tags `should-trigger`, `should-not-trigger` and `output`. `substance()` refuses text that is mostly stock phrases such as "best practices", that traces nothing to a source, or that runs a package script, a file or a `make` target the project lacks (`audit.commands()`; it knows the common forms only). Nothing that `check.secrets()` recognises gets into a file.
 5. No lock may be taken off, unless a person adds `--unlock`.
-6. No file may be overwritten that the build did not write, or that was edited since. `built.json` holds a fingerprint of each file. `--replace` overrides this.
+6. No file may be overwritten that the build did not write, or that was edited since. `built.json` holds a fingerprint of each file. `--replace` overrides this. In a settings file with MCP servers, it also remembers what it wrote for each server, so somebody else's server with the same name stops the build, and additions to ours stay.
 
 Then it writes the files, attacks the locks, prints the status, and says what to type in each coding agent (`call` in `hosts.json`).
 
@@ -277,7 +277,7 @@ Only a lesson that ends as "kept on" counts towards a standard. "Kept unmeasured
 python3 -m unittest discover -s tests
 ```
 
-That runs everything, in one to three minutes. To run one group:
+That runs everything, in two to seven minutes. To run one group:
 
 ```
 python3 -m unittest tests.test_builder.Locks

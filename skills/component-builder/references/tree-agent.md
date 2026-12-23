@@ -39,8 +39,9 @@ Give it the least that does the job:
 | `access` | It can |
 |---|---|
 | `read` | read and search files |
-| `edit` | the above, and change files |
-| `run` | the above, and run commands |
+| `check` | read, and run commands such as `git diff` or the tests, but not edit |
+| `edit` | read, and change files |
+| `run` | read, change files and run commands |
 | `all` | use everything the session has |
 
 Add outside access by name with `connections: web, github`, instead of choosing `all`.
@@ -49,14 +50,14 @@ Add outside access by name with `connections: web, github`, instead of choosing 
 - Which actions need a person's yes first? An agent cannot ask, so it should return those as proposals.
 - What must it never do? Settle each one with [locks.md](locks.md).
 
-Name the access in the draft, and put it in `choices` with the topic `access`. The build refuses an access level the developer never saw. In Cursor only `read` can be limited.
+Name the access in the draft, and put it in `choices` with the topic `access`. The build refuses an access level the developer never saw. In Cursor only `read` and `check` can be limited. A command can still change a file, so with `check` name the commands it may run.
 
 ## Persona and budget
 
 - Who does it work for, and what do they already know? This sets the wording of the report.
 - Which expert's habits should it have? Write down what that expert checks and refuses, because a job title alone changes little.
 - `model`: start with `balanced`, or `fast` for simple, repeated work. A job that matters is not a reason for `strongest`; a trial in which `balanced` missed something is. Record that as a choice with the topic `model`.
-- `effort`: `medium` unless a trial shows more is needed. `max-turns`: a hard stop, about twice what a normal run needs, which is often 15 to 40.
+- `effort`: `medium` unless a trial shows more is needed. `max-turns`: about twice what a normal run needs, which is often 15 to 40. Only Claude Code and Gemini CLI enforce it, so for the others also write the limit under **Limits**.
 
 ## 4. Judgement
 

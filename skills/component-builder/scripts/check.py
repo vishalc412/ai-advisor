@@ -20,12 +20,36 @@ LEFTOVER = re.compile(r"\b(TODO|TBD|FIXME|XXX)\b")
 HIDDEN = re.compile("[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]")
 DANGER = [
     (re.compile(r"\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b"), "pipes a download into a shell"),
-    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "contains a private key"),
-    (re.compile(r"\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|sk-[A-Za-z0-9_-]{32,})\b"), "contains a credential"),
 ]
+SECRET = [
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "contains a private key"),
+    (re.compile(r"\b(?:(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{30,}|glpat-[\w-]{20,}|xox[abeprs]-[\w-]{20,}|AIza[\w-]{35}"
+                r"|sk-[A-Za-z0-9_-]{32,})(?![\w-])"), "contains a credential"),
+]
+ASSIGNED = re.compile(r"(?<![A-Za-z0-9])[\w-]{0,40}?(?:(?:api|access|private|secret|signing|encryption)[ _-]?key|secret|password|passwd|token)[\"'`]?\s{0,3}[:=]\s{0,3}"
+                      r"(?:([\"'`])([^\"'`\s]{8,200})\1|([\w+/=-]{12,200})(?![\w(.\[]))|\b(?:bearer|basic) ()([\w.+/=~-]{16,200})", re.I)
+ADDRESS = re.compile(r"://([^\s/:@\"'`<>]{1,64}):([^\s/@\"'`<>${%]{3,200})@([\w.-]+)")
+MADE_UP = re.compile(r"example|dummy|fake|placeholder|change.?me|your|x{3}|redacted|\*{3}|\.{3}|^(?-i:[A-Z]+(?:_[A-Z0-9]+)+)$", re.I)
+LOCAL = re.compile(r"localhost|127\.|0\.0\.0\.0|(?:db|database|host|postgres|mysql|mariadb|redis|mongo)$", re.I)
+KEPT = "seems to contain a key or a password, and git keeps it; read it from an environment variable (if it is made up, put the word example in it)"
 EMAIL = re.compile(r"\b[\w.+-]+@(?!example\.)(?:[\w-]+\.)+[a-z]{2,}\b", re.I)
 COMMON = set("a an and any are as at be by do for from if in into is it its of on or so that the this to use used user "
              "uses using when with asks wants not".split())
+
+
+def secrets(text):
+    """Why this text should not be committed. It knows common forms only, so it can miss one."""
+    found = [why for pattern, why in SECRET if pattern.search(text)]
+    values = [m[2] or m[3] or m[5] for m in ASSIGNED.finditer(text)]
+    real = [v for v in values if re.search(r"\d", v) and re.search("[A-Za-z]", v) and not MADE_UP.search(v) and v[0] not in "$<{%" and (
+        len(v) > 11 or re.search(r"[^\w-]", v))]
+    real += [a for a in ADDRESS.finditer(text) if not LOCAL.match(a[3]) and a[1] != a[2] and not MADE_UP.search(a[2] + " " + a[3])
+             and a[2].lower() not in ("password", "pass", "secret")]
+    return found or ([KEPT] if real else [])
+
+
+def dangers(text):
+    return [why for pattern, why in DANGER if pattern.search(text)] + secrets(text)
 
 
 def words(text):
@@ -57,7 +81,7 @@ def lint_text(path, text, limits):
                 errors.append("%s:%d: unfinished text left in" % (path, number))
     if HIDDEN.search(text):
         errors.append("%s: contains hidden Unicode characters" % path)
-    errors += ["%s: %s" % (path, why) for pattern, why in DANGER if pattern.search(text)]
+    errors += ["%s: %s" % (path, why) for why in dangers(text)]
     if path.startswith(("assets/", "evals/")) and EMAIL.search(text):
         errors.append("%s: contains an email address; replace personal data with made-up data" % path)
     if path.endswith(".py"):

@@ -8,17 +8,20 @@ import json
 import re
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build  # noqa: E402
 import formats  # noqa: E402
 import record as records  # noqa: E402
+from check import secrets  # noqa: E402
 from common import KINDS, PART_KINDS, Problem, in_round, load, read_json, run, valid_name, workspace  # noqa: E402
 
 RISK = ("gain", "risk", "likelihood", "undo", "safer")
 SHAPE = {"goal": str, "build": str, "why": str, "recommended": str, "facts": list, "choices": list, "never": list, "parts": list,
          "tests": list, "check": str, "trial": dict, "summary": str, "words": str, "against": dict}
+FIELD = {"checks": list, "match": (str, list), "starts": bool, "files": dict, "against": dict}  # every other field of a row is a text
 EXAMPLE = """{
   "goal": "Release Harbor without forgetting a step",
   "build": "skill",
@@ -43,6 +46,8 @@ def wrong(design):
     out = ["unknown field %r; the fields are: %s" % (k, ", ".join(SHAPE)) for k in design if k not in SHAPE]
     out += ["%s must be %s" % (k, {str: "a text", list: "a list", dict: "an object"}[SHAPE[k]]) for k, v in design.items()
             if k in SHAPE and not isinstance(v, SHAPE[k])]
+    out += ["%s.%s must be a text" % (key, k) for key in ("against", "trial") for k, v in (design.get(key) if isinstance(design.get(key), dict) else {}).items()
+            if not isinstance(v, str)]
     if any(k in SHAPE and not isinstance(v, SHAPE[k]) for k, v in design.items()):
         return out
     out += ["%s is missing" % k for k in ("goal", "build", "why", "summary", "words") if not str(design.get(k) or "").strip()]
@@ -54,6 +59,12 @@ def wrong(design):
         for number, item in enumerate(design.get(key, []), 1):
             if not isinstance(item, dict):
                 out.append("%s %d must be an object" % (key, number))
+                continue
+            odd = [k for k, v in item.items() if k in needed + allowed and not isinstance(v, FIELD.get(k, str))]
+            odd += [k for k in ("match", "checks") if k not in odd and isinstance(item.get(k), list) and not all(isinstance(x, str) for x in item[k])]
+            if odd:
+                out.extend("%s %d: %s must be %s" % (key, number, k, {"checks": "a list of sentences", "match": "a text or a list of texts", "starts":
+                           "true or false", "files": "an object of path and content", "against": "an object"}.get(k, "a text")) for k in odd)
                 continue
             out.extend("%s %d: unknown field %r" % (key, number, k) for k in item if k not in needed + allowed)
             out.extend("%s %d: %s is missing" % (key, number, k) for k in needed if not str(item.get(k) or "").strip())
@@ -73,13 +84,18 @@ def wrong(design):
             elif item["against"]["likelihood"] not in ("low", "medium", "high"):
                 out.append("%s: likelihood must be low, medium or high" % label)
     list(rows("never", ("rule", "blocks"), ("match", "scope", "outside")))
-    for number, part in rows("parts", ("name", "kind", "job"), ()):
+    parts = list(rows("parts", ("name", "kind", "job"), ()))
+    for number, part in parts:
         if part.get("kind") not in PART_KINDS:
             out.append("parts %d: kind must be one of: %s" % (number, ", ".join(PART_KINDS)))
+    if design["build"] == "bundle" and len(parts) < 2:
+        out.append('parts: a bundle needs at least two. For one part and a lock, build that part itself and keep the lock in "never"')
+    startable = [p.get("name") for _, p in parts if p.get("kind") in ("skill", "agent")]
     tests = list(rows("tests", ("ask",), ("checks", "starts", "files", "saves", "part")))
     for number, test in tests:
-        if not isinstance(test.get("checks", []), list) or not isinstance(test.get("files", {}), dict):
-            out.append("tests %d: checks is a list of sentences, and files is an object of path and content" % number)
+        if test.get("part") and test["part"] not in startable:
+            out.append("tests %d: part names the skill or agent of a bundle that the request should start%s. Leave it out for anything else" % (
+                number, ": " + ", ".join(startable) if startable else ""))
         elif test.get("starts", True) and not test.get("checks"):
             out.append("tests %d: checks is missing: what does a good answer show? One claim each" % number)
         elif any(p.startswith(("/", "..")) or "/../" in p for p in test.get("files", {})):
@@ -91,7 +107,7 @@ def wrong(design):
         out.append("facts is empty: add what they told you and what you found in the project")
     if {design["build"], *(p.get("kind") for p in design.get("parts", []) if isinstance(p, dict))} & {"script"} and not design.get("check"):
         out.append('check is missing: the command that shows it works, such as "node --test scripts/check-pr.test.mjs"')
-    return out
+    return out + ["design.json %s" % why for why in secrets(json.dumps(design, ensure_ascii=False))]
 
 
 def differs(item, builds):
@@ -103,36 +119,54 @@ def slug(text):
     return "-".join(re.findall(r"[a-z0-9]+", text.lower())[:6])[:40].strip("-") or "case"
 
 
-def write_tests(folder, design, name, old):
-    """Turn the requests and checks of the design into test cases that both AI Advisor and a person can run."""
+def test_files(design, name):
+    """The requests and checks of the design as test cases that both AI Advisor and a person can run: {path: text}."""
     parts = {p["name"]: p["kind"] for p in design.get("parts", [])} or {name: design["build"]}
-    first = next((n for n, k in parts.items() if k in ("skill", "agent")), None)
-    made = []
+    first, out = next((n for n, k in parts.items() if k in ("skill", "agent")), None), {}
     for number, test in enumerate(design["tests"], 1):
-        starts, target = test.get("starts", True), test.get("part") or first
-        case = folder / ("%02d-%s" % (number, slug(test["ask"])))
-        made.append(case.name)
-        shutil.rmtree(case, ignore_errors=True)
-        (case / "graders").mkdir(parents=True)
+        starts, target, case = test.get("starts", True), test.get("part") or first, "%02d-%s" % (number, slug(test["ask"]))
         tags = (["should-trigger" if starts else "should-not-trigger"] if target else []) + (["output"] if test.get("checks") else [])
         tools = ["Read", "Glob", "Grep", "Skill"] + (["Agent"] if parts.get(target) == "agent" else []) + (["Write", "Edit"] if test.get("saves") else [])
-        (case / "prompt.md").write_text("---\ntags: [%s]\nmax_turns: 20\ntimeout_seconds: 600\nallowed_tools: [%s]\n---\n\n%s\n" % (
-            ", ".join(tags), ", ".join(tools), test["ask"].strip()), encoding="utf-8")
+        out[case + "/prompt.md"] = "---\ntags: [%s]\nmax_turns: 20\ntimeout_seconds: 600\nallowed_tools: [%s]\n---\n\n%s\n" % (
+            ", ".join(tags), ", ".join(tools), test["ask"].strip())
         look = "{source: file, path: %s}" % json.dumps(test["saves"]) if test.get("saves") else "last_message"
         for n, claim in enumerate(test.get("checks", []), 1):
-            (case / "graders" / ("%02d-%s.md" % (n, slug(claim)))).write_text(
-                "---\ntype: llm\nfocus: %s\nweight: 1\n---\n\n%s\n" % (look, claim.strip()), encoding="utf-8")
+            out["%s/graders/%02d-%s.md" % (case, n, slug(claim))] = "---\ntype: llm\nfocus: %s\nweight: 1\n---\n\n%s\n" % (look, claim.strip())
         if target:
             tool, field = ("Agent", "subagent_type") if parts[target] == "agent" else ("Skill", "skill")
             limits = "arm: with-only" if starts else "min: 0\nmax: 0\narm: both"
-            (case / "graders" / "90-starts.md").write_text("---\ntype: tool_used\ntool: %s\n%s\ninput_match: '\"%s\"\\s*:\\s*\"(?:[\\w-]+:)?%s\"'\n---\n" % (
-                tool, limits, field, target), encoding="utf-8")
+            out[case + "/graders/90-starts.md"] = "---\ntype: tool_used\ntool: %s\n%s\ninput_match: '\"%s\"\\s*:\\s*\"(?:[\\w-]+:)?%s\"'\n---\n" % (
+                tool, limits, field, target)
         for path, text in test.get("files", {}).items():
-            file = case / "fixtures" / path
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(text if isinstance(text, str) else json.dumps(text, indent=2) + "\n", encoding="utf-8")
-    for gone in set(old.get("made_tests", [])) - set(made):  # only cases that this script wrote itself
-        shutil.rmtree(folder / gone, ignore_errors=True)
+            out["%s/fixtures/%s" % (case, path)] = text if isinstance(text, str) else json.dumps(text, indent=2) + "\n"
+    return out
+
+
+def write_tests(folder, design, name, old):
+    """Write the tests, but keep every file that somebody sharpened by hand. Returns {path: what was written}."""
+    was = old.get("made_tests") if isinstance(old.get("made_tests"), dict) else {}
+    new, made = test_files(design, name), {}
+
+    def by_hand(path):
+        return (folder / path).is_file() and build.digest((folder / path).read_bytes()) != was.get(path)
+
+    for path, text in new.items():
+        data, made[path] = text.encode("utf-8"), build.digest(text.encode("utf-8"))
+        if by_hand(path) and (folder / path).read_bytes() != data:
+            print("NOTE  kept evals/%s as it is, because somebody changed it by hand. Delete it to get the one from design.json" % path)
+            made[path] = was.get(path, "")
+            continue
+        (folder / path).parent.mkdir(parents=True, exist_ok=True)
+        (folder / path).write_bytes(data)
+    for path in set(was) - set(new):
+        if not by_hand(path):
+            (folder / path).unlink(missing_ok=True)
+    for case in sorted({p.split("/")[0] for p in set(was) - set(new)} - {p.split("/")[0] for p in new}):
+        left = [p for p in (folder / case).rglob("*") if p.is_file()]
+        if left:
+            print("NOTE  evals/%s is not in design.json any more, but holds files changed by hand; keep it only if it still counts as a test" % case)
+        else:
+            shutil.rmtree(folder / case, ignore_errors=True)
     return made
 
 
@@ -181,6 +215,62 @@ def agreed(design, name, old):
     return record
 
 
+def make(root, name, hosts, dry=False, replace=False, unlock=False, tests_only=False):
+    """Build what design.json says. When nothing gets built, everything is as it was."""
+    folder = workspace(root, name)
+    file, saved, evals = folder / "design.json", folder / "record.json", folder / "evals"
+    if not file.is_file():
+        raise Problem("write %s first. It looks like this:\n%s" % (file, EXAMPLE))
+    old, before = load(root, name) if saved.is_file() else {}, saved.read_bytes() if saved.is_file() else None
+    if in_round(root, name) or old.get("lessons"):
+        raise Problem("%s has learned from use, and design.json knows nothing of that. Change it with record.py, then build.py" % name)
+    design = read_json(file)
+    problems = wrong(design)
+    if tests_only:
+        problems = [p for p in problems if p.startswith(("tests", "goal", "build", "parts", "unknown"))]
+        if problems or not design.get("tests"):
+            raise Problem("a trial needs goal, build and tests in %s:\n  %s" % (file, "\n  ".join(problems or ["tests is missing"])))
+        record = old or dict(records.new(name, design["goal"]), kind=design["build"])
+        record["made_tests"] = write_tests(evals, design, name, old)
+        records.store(root, record)
+        print("wrote %d test(s). Next: prove.py %s --before" % (len(design["tests"]), name))
+        return 0
+    if problems:
+        raise Problem("%s is not complete:\n  %s" % (file, "\n  ".join(problems)))
+    build.formats.parse_hosts(hosts)
+    record = agreed(design, name, old)
+    left = records.blockers(record)
+    if left:
+        raise Problem("not ready to build:\n  %s" % "\n  ".join(left))
+    done = False
+    with tempfile.TemporaryDirectory() as temporary:
+        kept = Path(temporary) / "evals"
+        if evals.is_dir():
+            shutil.copytree(evals, kept)
+        try:
+            if design.get("tests"):
+                record["made_tests"] = write_tests(evals, design, name, old)
+            records.store(root, record)
+            if record["kind"] == "nothing":
+                done = True
+                print("Saved in %s: nothing gets built, and why" % (folder / "DECISIONS.md"))
+                return 0
+            done, code = build.build(root, name, hosts, dry=dry, replace=replace, unlock=unlock, design=True)
+            return code
+        finally:
+            if not done:  # nothing was built, so nothing was agreed yet either
+                saved.write_bytes(before) if before else saved.unlink(missing_ok=True)
+                page = folder / "DECISIONS.md"
+                page.write_text(records.render(old, records.cited(root, name)), encoding="utf-8") if before else page.unlink(missing_ok=True)
+                for file in [p for p in evals.rglob("*") if p.is_file()]:
+                    if not (kept / file.relative_to(evals)).is_file():
+                        file.unlink()
+                for file in [p for p in kept.rglob("*") if p.is_file()]:
+                    build.put_back(evals / file.relative_to(kept), file.read_bytes())
+                for empty in sorted((p for p in [evals, *evals.rglob("*")] if p.is_dir() and not (kept / p.relative_to(evals)).is_dir()), reverse=True):
+                    empty.rmdir()
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, epilog="design.json looks like this:\n" + EXAMPLE, formatter_class=argparse.RawDescriptionHelpFormatter,
                                 allow_abbrev=False)
@@ -191,48 +281,9 @@ def main():
     p.add_argument("--dry-run", action="store_true", help="run every check and list the files, but write nothing")
     p.add_argument("--replace", action="store_true", help="overwrite files this build did not write")
     args = p.parse_args()
-    folder = workspace(args.root, args.name)
-    file, saved = folder / "design.json", folder / "record.json"
-    if not file.is_file():
-        raise Problem("write %s first. It looks like this:\n%s" % (file, EXAMPLE))
-    old, before = load(args.root, args.name) if saved.is_file() else {}, saved.read_bytes() if saved.is_file() else None
-    if in_round(args.root, args.name) or old.get("lessons"):
-        raise Problem("%s has learned from use, and design.json knows nothing of that. Change it with record.py, then build.py" % args.name)
-    design = read_json(file)
-    problems = wrong(design)
-    if args.tests_only:
-        if not design.get("tests") or not design.get("goal") or [p for p in problems if p.startswith("tests")]:
-            raise Problem("a trial needs goal, build and tests in %s:\n  %s" % (file, "\n  ".join(p for p in problems if p.startswith(("tests", "goal")))))
-        record = old or dict(records.new(args.name, design["goal"]), kind=design.get("build"))
-        record["made_tests"] = write_tests(folder / "evals", design, args.name, old)
-        records.store(args.root, record)
-        print("wrote %d test(s). Next: prove.py %s --before" % (len(record["made_tests"]), args.name))
-        return 0
-    if not args.hosts:
+    if not args.hosts and not args.tests_only:
         raise Problem("--hosts is missing: all, or a comma list of the coding agents they use")
-    if problems:
-        raise Problem("%s is not complete:\n  %s" % (file, "\n  ".join(problems)))
-    build.formats.parse_hosts(args.hosts)
-    record = agreed(design, args.name, old)
-    left = records.blockers(record)
-    if left:
-        raise Problem("not ready to build:\n  %s" % "\n  ".join(left))
-    if design.get("tests"):
-        record["made_tests"] = write_tests(folder / "evals", design, args.name, old)
-    done = False
-    try:
-        records.store(args.root, record)
-        if record["kind"] == "nothing":
-            done = True
-            print("Saved in %s: nothing gets built, and why" % (folder / "DECISIONS.md"))
-            return 0
-        done, code = build.build(args.root, args.name, args.hosts, dry=args.dry_run, replace=args.replace)
-        return code
-    finally:
-        if not done:  # nothing was built, so nothing was agreed yet either
-            saved.write_bytes(before) if before else saved.unlink(missing_ok=True)
-            page = folder / "DECISIONS.md"
-            page.write_text(records.render(old, records.cited(args.root, args.name)), encoding="utf-8") if before else page.unlink(missing_ok=True)
+    return make(args.root, args.name, args.hosts, args.dry_run, args.replace, tests_only=args.tests_only)
 
 
 if __name__ == "__main__":
