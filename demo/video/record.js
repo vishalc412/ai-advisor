@@ -1,19 +1,18 @@
 // Record the demo video: drives the live console in headless Chromium, following script.json,
 // and saves screencast frames plus a timeline of when each line of voiceover starts.
 //
-//   node demo/video/record.js <voice folder> <out folder>
+//   node demo/video/record.js <voice folder> <out folder> <folder with castA.json and castB.json from cast.py>
 //
-// Needs puppeteer-core and @sparticuz/chromium (or set CHROME to a Chrome binary), and the console server
+// Needs puppeteer-core, @xterm/xterm, and @sparticuz/chromium (or set CHROME to a Chrome binary), and the console server
 // running on 127.0.0.1:8765 (python3 demo/console/server.py).
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
 const puppeteer = require('puppeteer-core');
 
 const HERE = __dirname;
-const DEMO = path.dirname(HERE);
 const script = JSON.parse(fs.readFileSync(path.join(HERE, 'script.json'), 'utf8'));
-const [voiceDir, outDir] = process.argv.slice(2);
+const [voiceDir, outDir, castDir] = process.argv.slice(2);
+const xterm = path.dirname(path.dirname(require.resolve('@xterm/xterm')));
 const lengths = JSON.parse(fs.readFileSync(path.join(voiceDir, 'lengths.json'), 'utf8'));
 const framesDir = path.join(outDir, 'frames');
 fs.mkdirSync(framesDir, { recursive: true });
@@ -30,32 +29,58 @@ const FONTS = `
 body,.btn,input{font-family:V,sans-serif!important}
 pre,.chip,input[type=text]{font-family:M,monospace!important}
 pre{font-size:12.5px!important}
-#vbadge{position:fixed;top:14px;right:16px;z-index:50;background:#111;color:#f1eee9;font:500 13px V,sans-serif;padding:7px 12px;border-left:4px solid #c8371e}
+#vbadge{position:fixed;top:14px;right:16px;z-index:70;background:#111;color:#f1eee9;font:500 13px V,sans-serif;padding:7px 12px;border-left:4px solid #c8371e}
 #vover{position:fixed;inset:0;z-index:60;display:none}
 #vover.card{display:flex;flex-direction:column;justify-content:center;padding:0 96px;background:#e7e4df;color:#111}
 #vover.card h1{font:700 76px/1.02 V,sans-serif;margin:0 0 18px}
 #vover.card p{font:400 26px/1.35 V,sans-serif;margin:0 0 10px;max-width:none}
 #vover.card .k{color:#c8371e;font-weight:500}
 #vover.card .s{font-size:18px;color:#5b5650;margin-top:28px}
-#vover.term{display:block;background:#121110;color:#e9e5de;padding:28px 36px}
-#vover.term pre{background:none;padding:0;font-size:13px!important;line-height:1.45;white-space:pre-wrap}
-#vover.term .p{color:#7fe0a2}
+#vover.card table{border-collapse:collapse;font-size:24px;margin-top:14px;max-width:1060px}
+#vover.card td{border-top:3px solid #111;padding:14px 28px 14px 0;vertical-align:top;line-height:1.3}
+#vover.card h2{font:700 46px/1.1 V,sans-serif;margin:0 0 10px}
+#vover.term{display:flex;background:#121110;color:#e9e5de;padding:12px 0 0 14px;gap:26px}
+#vterm{width:830px;height:632px;flex:none;overflow:hidden}
+#vpanel{flex:1;padding:44px 26px 0 0;font:400 22px/1.38 V,sans-serif}
+#vpanel .k{color:#ff8a70;font-weight:500;font-size:17px;margin:0 0 4px}
+#vpanel .big{font-weight:700;font-size:33px;line-height:1.15;margin:0 0 26px}
+#vpanel p{margin:0 0 22px;max-width:none}
 `;
 
 const CARDS = {
-  title: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>Builds only what your coding agent gets wrong.</p><p>A live, end-to-end run on Northwind Freight, an invented company.</p>`,
-  end: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>Build only what your coding agent gets wrong.</p><p>github.com/vishalc412/ai-advisor</p><p class="s">Northwind Freight, its people and data are invented. Trial and comparison runs were made by hand on 22 December 2026 and graded against the shipped tests; every other step ran live.</p>`,
+  title: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>Shown on Northwind Freight, an invented company.</p>`,
+  why: `<h2>Your answers decide what gets built.</h2><p>Same request, two real sessions, two different solutions.</p>`,
+  cmp: `<h2>“Can you make something for our release notes?”</h2><table>
+    <tr><td>A person checks and sends them</td><td><b>A skill</b>, designed for Claude Code and Copilot</td></tr>
+    <tr><td>A build server, no AI allowed</td><td><b>A plain script</b> with tests</td></tr></table>
+    <p class="s">Other real sessions: “an agent pushed straight to main” ended in a lock. “Make me a skill for clean code” ended in building nothing.</p>`,
+  proof: `<h2>With and without, on the same tasks</h2><table>
+    <tr><td>Release notes skill</td><td>with <b>4 of 4</b></td><td>without <b>0 of 4</b></td><td>KEEP</td></tr>
+    <tr><td>Migration reviewer agent</td><td>with <b>2 of 3</b></td><td>without <b>0 of 3</b></td><td>NOT SETTLED</td></tr></table>
+    <p class="s">Automatic comparison with Claude Sonnet, 23 December 2026. Small runs on one invented project.</p>`,
+  end: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>github.com/vishalc412/ai-advisor</p><p>Your own request: <b>python3 demo/live.py</b></p><p class="s">Northwind Freight, its people and data are invented. In the two Claude Code sessions, Priya's lines were written for the video, permission prompts were accepted automatically, the first session was stopped after three of its questions, and AI Advisor's replies are as they came.</p>`,
+};
+const ASK = '<p class="k">Priya asks</p><p>“Every month someone spends an hour writing our partner release notes. Can you make something for it?”</p>';
+const PANELS = {
+  a1: ASK,
+  a2: ASK + '<p class="k">First recommendation</p><p class="big">A skill</p>',
+  a3: '<p class="k">Priya answers</p><p>A person asks for the draft, checks it and sends it.</p><p class="k">AI Advisor designs</p><p class="big">A skill</p><p>and asks only what the project does not show</p>',
+  b1: ASK + '<p class="k">Exactly the same sentence</p>',
+  b2: '<p class="k">Priya answers</p><p>It must run on a build server. No AI allowed, and the same output every time.</p>',
+  b3: '<p class="k">Priya answers</p><p>It must run on a build server. No AI allowed, and the same output every time.</p><p class="k">AI Advisor changes to</p><p class="big">A plain script</p><p>and asks different questions</p>',
+  b4: '<p class="k">Built</p><p class="big">A plain script, with 8 passing tests</p><p>It stops when a pull request has no wording for partners, and lists it.</p>',
 };
 
 async function main() {
-  const chromium = require('@sparticuz/chromium');
+  const chromium = process.env.CHROME ? { args: ['--no-sandbox'] } : require('@sparticuz/chromium');
   const exe = process.env.CHROME || await chromium.executablePath();
   const browser = await puppeteer.launch({ executablePath: exe, args: [...chromium.args, '--window-size=1280,720'],
-    headless: true, defaultViewport: { width: 1280, height: 720 } });
+    headless: true, defaultViewport: { width: 1280, height: 720, deviceScaleFactor: 1.5 } });
   const page = await browser.newPage();
   await page.goto('http://127.0.0.1:8765/', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.querySelectorAll('#scenes button').length === 6, { timeout: 120000 });
-  await page.addStyleTag({ content: FONTS });
+  await page.addStyleTag({ content: fs.readFileSync(path.join(xterm, 'css/xterm.css'), 'utf8') + FONTS });
+  await page.addScriptTag({ path: path.join(xterm, 'lib/xterm.js') });
   await page.evaluate(() => {
     const b = document.createElement('div'); b.id = 'vbadge'; b.textContent = 'Live on this machine · Northwind Freight is invented';
     const o = document.createElement('div'); o.id = 'vover';
@@ -71,7 +96,7 @@ async function main() {
     frames.push({ name, t: f.metadata.timestamp });
     try { await cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }); } catch (e) { /* closing */ }
   });
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: 1280, maxHeight: 720, everyNthFrame: 1 });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 });
   const t0 = now();
   const timeline = [];
 
@@ -121,31 +146,36 @@ async function main() {
         || true, { timeout: 5000 }, before);
       await sleep(900);
     },
-    async run() {
-      const pre = 'vterm';
-      await page.evaluate(id => { document.getElementById(id).textContent = ''; }, pre);
-      const child = spawn('python3', [path.join(DEMO, 'run_demo.py'), '--workspace', path.join(outDir, 'terminal-run')],
-        { env: { ...process.env, PYTHONUNBUFFERED: '1', NO_COLOR: '1' } });
-      let buf = '';
-      const flush = async () => {
-        if (!buf) return; const chunk = buf; buf = '';
-        await page.evaluate((id, c) => { const p = document.getElementById(id); p.textContent += c; scrollTo(0, document.body.scrollHeight);
-          const o = document.getElementById('vover'); o.scrollTop = o.scrollHeight; }, pre, chunk);
-      };
-      child.stdout.on('data', d => { buf += d.toString(); });
-      const timer = setInterval(flush, 120);
-      await new Promise(r => child.on('close', r));
-      clearInterval(timer); await flush();
+    async panel(name) { await page.evaluate(h => { document.getElementById('vpanel').innerHTML = h; }, PANELS[name]); },
+    async hold(secs) { await sleep(secs * 1000); },
+    // Play a piece of a recorded session between two marks, squeezed into the time this line has.
+    async cast(name, from, to, budget) {
+      const cast = casts[name] || (casts[name] = JSON.parse(fs.readFileSync(path.join(castDir, name + '.json'), 'utf8')));
+      const at = { start: 0 }, seen = {};
+      for (const m of cast.marks) { seen[m.k] = (seen[m.k] || 0) + 1; at[m.k + seen[m.k]] = m.t; }
+      if (from === 'start') await page.evaluate((c, r) => { document.getElementById('vterm').innerHTML = '';
+        window.vt = new Terminal({ cols: c, rows: r, fontFamily: 'M', fontSize: 12, lineHeight: 1, scrollback: 2000, theme: { background: '#121110', foreground: '#e9e5de' } });
+        window.vt.open(document.getElementById('vterm')); }, cast.w, cast.h);
+      const part = cast.events.filter(e => e[0] >= at[from] && e[0] < at[to]);
+      const secs = Math.min(budget, at[to] - at[from]), speed = (at[to] - at[from]) / secs, begin = now();
+      for (let i = 0; i < part.length;) {
+        const until = at[from] + (now() - begin) * speed, batch = [];
+        while (i < part.length && part[i][0] <= until) batch.push(part[i++][1]);
+        if (batch.length) await page.evaluate(b => { for (const x of b) window.vt.write(Uint8Array.from(atob(x), c => c.charCodeAt(0))); }, batch);
+        await sleep(40);
+      }
+      await sleep(150);
     },
   };
+  const casts = {};
 
   async function view(v) {
     if (v.startsWith('card:')) {
       await page.evaluate(html => { const o = document.getElementById('vover'); o.className = 'card'; o.innerHTML = html; o.style.display = 'flex'; },
         CARDS[v.slice(5)]);
-    } else if (v === 'terminal') {
-      await page.evaluate(() => { const o = document.getElementById('vover'); o.className = 'term'; o.style.display = 'block'; o.style.overflow = 'hidden';
-        o.innerHTML = '<pre><span class="p">northwind-demo $</span> python3 demo/run_demo.py\n<span id="vterm"></span></pre>'; });
+    } else if (v === 'term') {
+      await page.evaluate(() => { const o = document.getElementById('vover'); o.className = 'term'; o.style.display = 'flex';
+        o.innerHTML = '<div id="vterm"></div><div id="vpanel"></div>'; });
     } else {
       await page.evaluate(() => { const o = document.getElementById('vover'); o.style.display = 'none'; o.className = ''; });
     }
@@ -154,13 +184,14 @@ async function main() {
   for (const seg of script.segments) {
     await view(seg.view);
     await page.evaluate(t => { document.getElementById('vbadge').textContent = t; document.getElementById('vbadge').style.display = t ? 'block' : 'none'; },
-      seg.id === 's4' ? 'Comparison runs made by hand · graded against the shipped tests'
-        : seg.view === 'console' || seg.view === 'terminal' ? 'Live on this machine · Northwind Freight is invented' : '');
+      seg.badge || '');
     for (let i = 0; i < seg.lines.length; i++) {
       const key = `${seg.id}-${String(i).padStart(2, '0')}`;
       const start = now();
       timeline.push({ key, start: start - t0, say: seg.lines[i].say });
-      for (const [name, ...args] of seg.lines[i].act) await acts[name](...args);
+      const pieces = seg.lines[i].act.filter(a => a[0] === 'cast').length || 1;
+      const other = seg.lines[i].act.filter(a => a[0] === 'hold').reduce((n, a) => n + a[1], 0);
+      for (const [name, ...args] of seg.lines[i].act) await acts[name](...args, ...(name === 'cast' ? [(lengths[key] - other) / pieces] : []));
       const left = lengths[key] + 0.45 - (now() - start);
       if (left > 0) await sleep(left * 1000);
     }

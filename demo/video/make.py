@@ -74,7 +74,7 @@ PlayResY: 720
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: C,Inter,30,&H00FFFFFF,&H00FFFFFF,&H00000000,&H9A111111,0,0,0,0,100,100,0,0,3,12,0,2,120,120,34,1
+Style: C,Inter,27,&H00FFFFFF,&H00FFFFFF,&H00000000,&H9A111111,0,0,0,0,100,100,0,0,3,8,0,2,60,60,16,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -85,7 +85,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(rec / "frames.txt"),
            "-i", str(rec / "voice.wav"),
-           "-vf", "fps=30,scale=1280:720,format=yuv420p,subtitles=%s" % (rec / "captions.ass"),
+           "-vf", "fps=30,scale=1920:1080:flags=lanczos,format=yuv420p,subtitles=%s" % (rec / "captions.ass"),
            "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000",
            "-c:v", "libx264", "-preset", "medium", "-crf", "21", "-c:a", "aac", "-b:a", "160k",
            "-shortest", "-movflags", "+faststart", str(target)]
