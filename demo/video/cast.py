@@ -4,7 +4,7 @@
     python3 demo/video/cast.py <a clone of this repository> <Claude Code config folder> <out.json> "<request>" "<reply>" ["<reply>"]
 
 The request and the replies are yours; everything else is what Claude Code and AI Advisor really did. Permission prompts are accepted, and
-question menus are answered with the first choice. It needs `pip install pyte`, a signed-in Claude Code, and uses your normal quota.
+question menus are answered with the first choice (tick boxes: the first box). It needs `pip install pyte`, a signed-in Claude Code, and uses your normal quota.
 """
 import pty,os,sys,time,select,json,struct,fcntl,termios,signal,pyte,base64
 clone,cfg,out,request,*replies=sys.argv[1:]; W,H=112,44
@@ -30,9 +30,13 @@ def settle(limit=170):
         pump(0.5); s=text()
         if 'Trust this' in s: mark('trust'); os.write(fd,b'\x1b[B'); pump(0.6); os.write(fd,b'\r'); pump(1.5); continue
         if 'Do you want to' in s and '1. Yes' in s: mark('allow'); os.write(fd,b'\r'); pump(1); calm=0; continue
+        if 'Submit answers' in s:  # the last page of a question menu
+            pump(0.8); mark('submit',screen=text()); os.write(fd,b'\r'); pump(1.2); calm=0; continue
+        if 'space to toggle' in s:  # a menu with tick boxes: tick the first choice, then go to the next page
+            pump(0.8); mark('question',screen=text()); pump(0.4); os.write(fd,b' '); pump(0.8); os.write(fd,b'\x1b[C'); pump(1.2); calm=0; continue
         if 'enter to select' in s or 'enter to confirm' in s or 'enter to submit' in s.lower():
             pump(0.8); mark('question',screen=text()); pump(0.4); os.write(fd,b'\r'); pump(1.2); calm=0; continue
-        calm=0 if 'esc to interrupt' in s or 'Trust' in s else calm+1
+        calm=0 if 'esc to interrupt' in s or 'esc to cancel' in s or 'Trust' in s else calm+1  # an open menu is not an answer
         if calm>=8 and ('done' in s or 'Worked' in s or ' for ' in s): return True
     return False
 pump(4); ok=settle(); mark('answer',ok=ok,screen=text())
