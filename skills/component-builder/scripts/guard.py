@@ -163,7 +163,9 @@ class Call:
         """The top of the git checkout around a folder. A worktree or a nested copy has its own."""
         if folder not in self.homes:
             up = os.path.dirname(folder)
-            self.homes[folder] = folder if os.path.exists(os.path.join(folder, ".git")) else None if up == folder else self.home(up)
+            git = os.path.join(folder, ".git")  # a file in a worktree; an empty folder is no checkout, and git skips it too
+            real = os.path.isfile(git) or os.path.lexists(os.path.join(git, "HEAD"))
+            self.homes[folder] = folder if real else None if up == folder else self.home(up)
         return self.homes[folder]
 
     def inside(self, path, pattern, cwd=None):
@@ -203,6 +205,10 @@ class Call:
                     if wide:
                         folders[:] = [f for f in folders if f not in (".git", "node_modules", ".venv")]
                     rest = parts(folder[len(top):])
+                    if len(wanted) == 2 and wanted[0] == "**":  # the same answer as below, and much faster in a large project
+                        every = meets(rest, wanted)
+                        found += [os.path.join(folder, n) for n in folders + files if every or meets([n.lower()], wanted[1:])]
+                        continue
                     found += [os.path.join(folder, n) for n in folders + files if meets(rest + [n.lower()], wanted)]
             self.seen[pattern] = found
         return self.seen[pattern]
