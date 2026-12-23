@@ -4,7 +4,9 @@
 
 Tell AI Advisor what you need. It interviews you, tries the job without help first, builds only what the model got wrong, and turns every "must never" into a lock that it then tries to break. It writes for seven coding agents.
 
-**Guides:** [user guide](docs/user-guide.md) · [developer guide](docs/developer-guide.md) · [release notes](docs/release-notes.md)
+**Guides:** [user guide](docs/user-guide.md) · [developer guide](docs/developer-guide.md) · [release notes](docs/release-notes.md) · [demo](demo/README.md)
+
+**See it work in about 20 seconds:** `python3 demo/run_demo.py` runs a whole, free demo on an invented company: an audit, house rules for five coding agents with locks in four of them, a skill, an agent, a comparison and a round of learning. Its answers are fixed; `python3 demo/live.py` starts the real tool on the same project, with your own request.
 
 ## What it does
 
@@ -53,7 +55,7 @@ Or skip the menu and ask in your own words:
 - "Make sure no agent can ever push to git here"
 - "I'm back with the results of the TLS trial"
 
-If your coding agent starts without it, call it by name: `/ai-advisor:component-builder` in Claude Code. In our trials this was needed most often for "write a CLAUDE.md".
+In Claude Code, AI Advisor adds one short reminder to each session, so that Claude starts it for requests like these. If your coding agent still starts without it, call it by name: `/ai-advisor:component-builder`.
 
 ## What it writes
 

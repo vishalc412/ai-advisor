@@ -1,0 +1,42 @@
+NWF-230 Add 20% Sunday surcharge for west zone parcels
+
+quote() takes an optional pickup_date. When it falls on a Sunday and the
+zone is west, 20% is added to the full price (base plus weight), rounded
+half up to the cent. The /quote handler accepts an optional ISO
+pickup_date parameter; without it, prices are unchanged.
+
+Co-Authored-By: (model attribution line, removed)
+
+
+ app/api.py          |  7 ++++++-
+ app/rates.py        | 20 +++++++++++++++++---
+ tests/test_rates.py | 25 +++++++++++++++++++++++++
+ 3 files changed, 48 insertions(+), 4 deletions(-)
+@@ -1,10 +1,24 @@
+ """Shipping rates for Northwind Freight (invented demo code)."""
++import datetime
++from typing import Optional
+ 
+ ZONES = {"north": 1200, "south": 1450, "east": 1325, "west": 1580}  # base price in cents
+ 
++# NWF-230: zones that pay a surcharge for Sunday parcels, in percent of the price.
++SUNDAY_SURCHARGE_PCT = {"west": 20}
+ 
+-def quote(zone: str, weight_kg: int) -> int:
+-    """Return the price in cents for one parcel."""
++
++def quote(zone: str, weight_kg: int, pickup_date: Optional[datetime.date] = None) -> int:
++    """Return the price in cents for one parcel.
++
++    If pickup_date falls on a Sunday and the zone has a Sunday surcharge,
++    the surcharge is added to the full price (base plus weight), rounded
++    half up to the nearest cent.
++    """
+     if zone not in ZONES:
+         raise ValueError("unknown zone: %s" % zone)
+-    return ZONES[zone] + 85 * max(0, weight_kg - 1)
++    cents = ZONES[zone] + 85 * max(0, weight_kg - 1)
++    if pickup_date is not None and pickup_date.weekday() == 6:  # Sunday
++        pct = SUNDAY_SURCHARGE_PCT.get(zone, 0)
++        cents = (cents * (100 + pct) + 50) // 100
++    return cents

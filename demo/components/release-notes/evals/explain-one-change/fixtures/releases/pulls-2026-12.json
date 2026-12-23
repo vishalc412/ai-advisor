@@ -1,0 +1,14 @@
+[
+  {"number": 412, "title": "NWF-212 Add eta_days to quote responses", "labels": ["feature"], "author": "dmitri-k",
+   "body": "Each quote now returns eta_days, the estimated delivery time in working days."},
+  {"number": 415, "title": "NWF-215 Rename price to price_cents in /quote", "labels": ["breaking", "api"], "author": "amara-o",
+   "body": "The quote response field `price` (a float in euros) is replaced by `price_cents` (an integer). The old field is removed on 15 January 2027. Partners must switch before then."},
+  {"number": 417, "title": "chore: bump ruff to 0.9", "labels": ["internal"], "author": "dependabot",
+   "body": "Linter update."},
+  {"number": 418, "title": "NWF-219 Drop legacy_zone column", "labels": ["internal", "database"], "author": "dmitri-k",
+   "body": "Removes a column the app no longer reads. No visible change."},
+  {"number": 420, "title": "NWF-221 Reject negative weights", "labels": ["bug"], "author": "li-wei",
+   "body": "A weight below zero returned a negative price. It now returns error 400."},
+  {"number": 423, "title": "NWF-224 Fix rate-limit bypass with mixed-case API keys", "labels": ["bug", "security"], "author": "amara-o",
+   "body": "An API key sent in mixed case skipped the rate limit. Keys are now compared exactly. Reported by a partner, no misuse found."}
+]

@@ -136,7 +136,7 @@ class Call:
                 given = {"command": given}
         self.input = given if isinstance(given, dict) else {"value": given}
         self.links, self.homes, self.seen, self.line, self.aliases, self.borrows = {}, {}, {}, None, {}, False
-        self.lists, self.found = {}, {}
+        self.lists, self.found, self.reals = {}, {}, {}
 
     def strings(self, *given, skip=()):
         value = given[0] if given else self.input
@@ -159,17 +159,30 @@ class Call:
                 path = target + path[len(link):]
         return path
 
+    def real(self, path):
+        """The path with its links followed. It remembers folders: a long list of files means the same lookups again and again."""
+        if path not in self.reals:
+            up, name = os.path.split(path)
+            if not name or not os.path.isabs(path) or os.path.normpath(path) != path or path.count("/") > 100:
+                self.reals[path] = os.path.realpath(path)
+            else:
+                here = os.path.join(self.real(up), name)
+                self.reals[path] = os.path.realpath(here) if os.path.islink(here) else here
+        return self.reals[path]
+
     def home(self, folder):
         """The top of the git checkout around a folder. A worktree or a nested copy has its own."""
         if folder not in self.homes:
             up = os.path.dirname(folder)
-            self.homes[folder] = folder if os.path.exists(os.path.join(folder, ".git")) else None if up == folder else self.home(up)
+            git = os.path.join(folder, ".git")  # a file in a worktree; an empty folder is no checkout, and git skips it too
+            real = os.path.isfile(git) or os.path.lexists(os.path.join(git, "HEAD"))
+            self.homes[folder] = folder if real else None if up == folder else self.home(up)
         return self.homes[folder]
 
     def inside(self, path, pattern, cwd=None):
         """Is this one path, taken literally, covered by the lock?"""
         full, pattern = self.full(path, cwd), os.path.expanduser(pattern)
-        for place in {full, os.path.realpath(full)}:
+        for place in {full, self.real(full)}:
             raw = place
             place = WILD.sub("\0", place)
             if pattern.startswith("/"):
@@ -177,7 +190,7 @@ class Call:
                     return True
                 continue
             wanted = parts(pattern) if "/" in pattern.strip("/") else ["**"] + parts(pattern)
-            for root in {self.root, os.path.realpath(self.root), self.home(os.path.dirname(raw)) or self.root}:
+            for root in {self.root, self.real(self.root), self.home(os.path.dirname(raw)) or self.root}:
                 if raw == root or raw.startswith(root.rstrip("/") + "/"):
                     if any(meets(parts(p[len(root):]), wanted) for p in (raw, place) if p.startswith(root)):
                         return True
@@ -187,7 +200,7 @@ class Call:
         """What the lock covers and really exists, as full paths."""
         if pattern not in self.seen:
             found, wide = [], "/" not in pattern.strip("/")
-            for root in {os.path.realpath(self.root), os.path.realpath(self.home(os.path.realpath(self.cwd)) or self.root)}:
+            for root in {self.real(self.root), self.real(self.home(self.real(self.cwd)) or self.root)}:
                 top, wanted = root, os.path.expanduser(pattern)
                 if wanted.startswith("/"):
                     top = "/"
@@ -203,6 +216,10 @@ class Call:
                     if wide:
                         folders[:] = [f for f in folders if f not in (".git", "node_modules", ".venv")]
                     rest = parts(folder[len(top):])
+                    if len(wanted) == 2 and wanted[0] == "**":  # the same answer as below, and much faster in a large project
+                        every = meets(rest, wanted)
+                        found += [os.path.join(folder, n) for n in folders + files if every or meets([n.lower()], wanted[1:])]
+                        continue
                     found += [os.path.join(folder, n) for n in folders + files if meets(rest + [n.lower()], wanted)]
             self.seen[pattern] = found
         return self.seen[pattern]
@@ -215,7 +232,7 @@ class Call:
             return False
         if path.startswith(UNKNOWN) and not re.sub(r"[*?/.\x06]", "", path):
             return False  # nothing is known about it
-        target = parts(os.path.realpath(self.full(path, cwd)))
+        target = parts(self.real(self.full(path, cwd)))
         if pattern not in self.found:
             self.found[pattern] = set()
             for file in self.present(pattern):
@@ -248,11 +265,11 @@ class Call:
         """Is it in git? With nested, in the repository right around it, such as a submodule."""
         top = nested and self.home(os.path.dirname(path)) or self.root
         names = self.listed(top)
-        return names is None or os.path.relpath(path, os.path.realpath(top)) in names
+        return names is None or os.path.relpath(path, self.real(top)) in names
 
     def ignored(self, path):
         names = self.listed(self.root, "--others", "--ignored", "--exclude-standard")
-        return names is not None and os.path.relpath(path, os.path.realpath(self.root)) in names
+        return names is not None and os.path.relpath(path, self.real(self.root)) in names
 
     def alias(self, name, cwd):
         """What git runs for a word that is no command of its own."""
@@ -926,7 +943,7 @@ def reads(call, c, match):
     hidden = first not in ("rg", "ag") or any(re.match(r"-\w*[u.]|--hidden|--no-ignore|--unrestricted", w) for w in words)
 
     def keep(file):
-        rest = os.path.relpath(file, os.path.realpath(call.root))
+        rest = os.path.relpath(file, call.real(call.root))
         if any(like(p, w) for w in without for p in rest.split("/")) or any(like(rest, w) for w in without):
             return False
         if second == "grep" and not {"--no-index", "--untracked"} & set(words) and not call.tracked(file, True):

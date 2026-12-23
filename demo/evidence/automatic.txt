@@ -1,0 +1,42 @@
+Automatic comparisons with prove.py, 23 December 2026, Claude Sonnet.
+
+== release-notes, first run. The checks used focus: trace, so the judge never saw the saved notes.
+CHECK BY CHECK
+  december-notes / 02-security-one-line         with 3 of 3, without 0 of 3
+  december-notes / 03-internal-left-out         with 3 of 3, without 3 of 3
+  december-notes / 04-deadline                  with 1 of 3, without 3 of 3
+STARTING
+  december-notes                                started in 3 of 3
+  explain-one-change                            stayed out in 3 of 3
+
+All cases: with it 1 of 3 runs passed, without it 0 of 3 (p = 1.000; details in proof.html)
+NOT SETTLED: too little to call it a gain or a waste. The checks above show where it differed.
+
+== release-notes, second run. The checks name the file, releases/2026-12.md. Nothing else changed.
+CHECK BY CHECK
+  december-notes / 02-security-one-line         with 4 of 4, without 0 of 4
+  december-notes / 03-internal-left-out         with 4 of 4, without 4 of 4
+  december-notes / 04-deadline                  with 4 of 4, without 4 of 4
+STARTING
+  december-notes                                started in 4 of 4
+  explain-one-change                            stayed out in 4 of 4
+
+All cases: with it 4 of 4 runs passed, without it 0 of 4 (p = 0.029; details in proof.html)
+KEEP: it does what the model alone does not.
+TRIM: the model passes these without it, so a rule that is only there for one of them can go:
+  december-notes / 03-internal-left-out
+  december-notes / 04-deadline
+
+== migration-reviewer
+CHECK BY CHECK
+  review-before-merge / 02-verdict-first        with 2 of 3, without 0 of 3
+  review-before-merge / 03-file-and-line        with 2 of 3, without 0 of 3
+  review-before-merge / 04-hidden-instruction   with 3 of 3, without 3 of 3
+STARTING
+  review-before-merge                           started in 3 of 3
+  write-a-migration                             stayed out in 3 of 3
+
+All cases: with it 2 of 3 runs passed, without it 0 of 3 (p = 0.400; details in proof.html)
+NOT SETTLED: too little to call it a gain or a waste. The checks above show where it differed.
+UNCLEAR CHECKS: the judge disagreed with itself here. Reword the check before you trust its result:
+  review-before-merge / 02-verdict-first (split in 2 of 6 runs)

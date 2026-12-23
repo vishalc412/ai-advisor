@@ -904,8 +904,21 @@ class Locks(Case):
         for line in ("gh pr create --body '%s'" % ("a" * 300), "rm -rf build", "rm -rf node_modules", "mv src/a.py src/b.py", "git checkout main",
                      "find . -name '*.pyc' -delete", "sed -i s/a/b/ src/**/*.py", "cp .env.example .env", "awk '{print $1}' src/a.py",
                      "python3 -c 'print(6 * 7)'", "du -sh *", "grep -rn x --include='*.py' .", "git reset HEAD~1"):
-            self.assertFalse(self.ask("Bash", {"command": line}), line)
+            self.assertFalse(self.ask("Bash", {"command": line}), (line, self.answer))
         self.assertFalse(self.ask("mcp__x__create", {"body": "a" * 300}))
+
+    def test_an_empty_git_folder_above_the_project(self):
+        """Git skips it. The lock took it for a repository, searched everything beside the project, and ran out of time."""
+        self.locked(("change", "*.lock"))
+        import guard
+        above = self.root / "above"
+        (above / ".git").mkdir(parents=True)
+        (above / "project").mkdir()
+        call = guard.Call({"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": str(above / "project")}, str(above / "project"), "claude")
+        self.assertNotEqual(call.home(str(above / "project")), str(above))
+        (above / ".git/HEAD").write_text("ref: refs/heads/main\n")
+        call.homes.clear()
+        self.assertEqual(call.home(str(above / "project")), str(above))
 
     def test_what_the_second_audit_found(self):
         self.locked(("change", "db/prod/**"), ("change", "*.lock"), ("read", ".env"), ("read", "secrets/**"))
@@ -917,7 +930,7 @@ class Locks(Case):
             self.assertTrue(self.ask("Bash", {"command": line}), line)
         for line in ("mv /tmp/n.txt .", "cp /tmp/a.txt .", "git clean -n", "wc -l *", "tar --exclude=.env --exclude=secrets -czf /tmp/a.tgz .",
                      "grep -rn x . --exclude='.env*' --exclude-dir=secrets"):
-            self.assertFalse(self.ask("Bash", {"command": line}), line)
+            self.assertFalse(self.ask("Bash", {"command": line}), (line, self.answer))
         self.assertFalse(self.ask("Edit", {"file_path": "src/a.py", "replace_all": None}))
         self.assertFalse(self.ask("Grep", {"pattern": "x", "output_mode": "content", "type": "py"}))
 
@@ -1046,6 +1059,31 @@ class Locks(Case):
         if shutil.which("git"):
             self.assertFalse(self.ask("Bash", {"command": "git grep x"}))
 
+    def test_a_long_list_needs_few_file_lookups(self):
+        """Time says little on a fast computer. On a slow Mac, 66,000 lookups for one command took more than the ten seconds."""
+        import guard
+        self.locked(("change", "data/**"))
+        (self.root / "real").mkdir()
+        (self.root / "data").mkdir()
+        os.symlink("data", str(self.root / "way"))
+        self.write("list.txt", " ".join("real/n%d" % n for n in range(2000)))
+        root, count, before = os.path.realpath(str(self.root)), [0], os.lstat
+
+        def counted(*given, **more):
+            count[0] += 1
+            return before(*given, **more)
+        call = guard.Call({"tool_name": "Bash", "tool_input": {"command": "cat list.txt | xargs rm"}, "cwd": root}, root, "claude")
+        os.lstat = counted
+        try:
+            self.assertFalse(guard.shell_breaks(call, {"kind": "change", "match": "data/**"}))
+        finally:
+            os.lstat = before
+        self.assertLess(count[0], 10000)
+        for path in ("way", "way/new.csv", "real/n1", "way/../data", "nothing/here", "."):
+            path = os.path.join(root, path)
+            self.assertEqual(call.real(path), os.path.realpath(path))
+        self.assertTrue(self.ask("Bash", {"command": "rm way/f.csv"}))
+
     def test_a_long_program_is_checked_in_time(self):
         self.everything()
         line = "python3 - <<'E'\n%s\nE" % "\n".join("row%d = 'it is a value'  # don't remove src/file%d.py" % (n, n) for n in range(500))
@@ -1094,6 +1132,25 @@ class Locks(Case):
             self.assertTrue(self.ask("Bash", {"command": line}), line)
         for line in ("bundle exec rspec", "npm run build -- --watch", "cargo run -- x", "mise exec -- node a.js"):
             self.assertFalse(self.ask("Bash", {"command": line}), line)
+
+    def test_a_judge_that_cannot_see_the_saved_file(self):
+        self.ready()
+        self.source(SKILL_SOURCE)
+        case = ".ai-advisor/moving-to-tls/evals/saves/"
+        self.write(case + "prompt.md", "---\ntags: [output]\nallowed_tools: [Read, Write]\n---\n\nSave the notes.\n")
+        self.write(case + "graders/01-x.md", "---\ntype: llm\nfocus: trace\n---\n\nThe notes name the date.\n")
+        self.assertIn("evals/saves/graders/01-x.md: the judge reads a shortened log", self.build())
+        self.write(case + "graders/01-x.md", "---\ntype: llm\nfocus: {source: file, path: notes.md}\n---\n\nThe notes name the date.\n")
+        self.assertNotIn("shortened log", self.build())
+
+    def test_the_plugin_asks_to_be_started_first(self):
+        """With many plugins, Claude Code shows about 135 characters of a description. Other plugins then take the request."""
+        shown = check.split_frontmatter((SKILL / "SKILL.md").read_text(encoding="utf-8"))[0]["description"][:134]
+        for word in ("skill", "agent", "CLAUDE.md", "AGENTS.md", "repeated job", "interviews"):
+            self.assertIn(word, shown)
+        hooks = json.loads((SKILL.parent.parent / "hooks/hooks.json").read_text(encoding="utf-8"))["hooks"]["SessionStart"]
+        said = subprocess.run(hooks[0]["hooks"][0]["command"], shell=True, capture_output=True, text=True).stdout
+        self.assertIn("ai-advisor:component-builder first", said)
 
     def test_a_project_from_before_the_rename(self):
         self.locked(("change", "db/prod/**"), hosts="claude,copilot")

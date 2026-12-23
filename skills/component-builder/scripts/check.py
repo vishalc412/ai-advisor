@@ -10,7 +10,7 @@ from common import NAME, Problem, lines_outside_code, run, split_frontmatter  # 
 
 MAX_LINES, MAX_WORDS, MAX_DESCRIPTION = 100, 900, 1024
 TRIGGER_BY = 100  # Claude Code was seen cutting descriptions at about 120 characters with 192 skills installed
-TRIGGER = re.compile(r"\bwhen(ever)?\b|\buse (this )?(first |only )?(for|before|after)\b", re.I)
+TRIGGER = re.compile(r"\bwhen(ever)?\b|\buse (this )?(first,? |only )?(for|before|after)\b", re.I)
 SPEC_FIELDS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools",
                "disable-model-invocation"}
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")

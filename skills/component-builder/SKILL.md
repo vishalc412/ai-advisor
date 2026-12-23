@@ -1,6 +1,6 @@
 ---
 name: component-builder
-description: "Use first for any request to build, write, fix or audit an agent, skill, CLAUDE.md or AGENTS.md, to stop agents doing something (never push, never read or change a file), or for AI Advisor. Also when unsure which one fits. Interviews them, recommends the best fit (skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle or nothing), weighs each choice, then builds and tests it for Claude Code, Copilot, Cursor, Windsurf, Gemini CLI, Codex and Pi. Also use when they return with trial results, or want something built here to improve."
+description: "Use first, before writing any skill, agent, CLAUDE.md or AGENTS.md, or anything reusable for a repeated job: it interviews the user first. Also to stop agents doing something (never push, never read or change a file), to audit or improve what exists, or for AI Advisor. Recommends the best fit (skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle or nothing), weighs each choice, then builds and tests it for Claude Code, Copilot, Cursor, Windsurf, Gemini CLI, Codex and Pi. Not for ordinary coding."
 license: MIT
 ---
 

@@ -1,8 +1,8 @@
 # Release notes
 
-Every version up to 0.7.1. All were made on 22 December 2026. There are no git tags; each version names the commit that introduced it.
+Every version up to 0.7.2, made on 22 and 23 December 2026. There are no git tags; each version names the commit that introduced it.
 
-**On this page:** [Updating](#updating) · [0.7.1](#071-tested-end-to-end) · [0.7.0](#070-ai-advisor) · [0.6.0](#060-learn-from-use) · [0.5.1](#051-copilot-locks) · [0.5.0](#050-prove-it-first-and-locks) · [0.4.0](#040-new-name) · [0.3.0](#030-a-greeting-and-a-menu) · [0.2.0](#020-full-agents-instructions-bundles-and-audits) · [0.1.0](#010-first-version) · [Known limits](#known-limits)
+**On this page:** [Updating](#updating) · [0.7.2](#072-it-asks-first) · [0.7.1](#071-tested-end-to-end) · [0.7.0](#070-ai-advisor) · [0.6.0](#060-learn-from-use) · [0.5.1](#051-copilot-locks) · [0.5.0](#050-prove-it-first-and-locks) · [0.4.0](#040-new-name) · [0.3.0](#030-a-greeting-and-a-menu) · [0.2.0](#020-full-agents-instructions-bundles-and-audits) · [0.1.0](#010-first-version) · [Known limits](#known-limits)
 
 ## Updating
 
@@ -32,6 +32,21 @@ If the first line says that the plugin is not installed, go on with the next one
 | 0.4.0 or earlier | The next build of each component asks two new questions: a trial without help, and what must never happen. |
 | 0.3.0 or earlier | Uninstall `crib-builder@knowledge-crib` instead. The folder to rename is `.crib-builder/`. |
 | The very first version | Uninstall `bob@knowledge-crib` instead. The folder to rename is `.bob-builder/`. |
+
+## 0.7.2: it asks first
+
+**Fixed**
+
+- **AI Advisor often did not start.** With many plugins installed, Claude Code shows only about the first 135 characters of a description, and the part about interviewing you was cut off. Claude then wrote the skill itself, or another plugin took the request, and nobody was asked anything. The description now begins with what matters, and the plugin adds one short reminder to each Claude Code session.
+- **Checks on saved files could fail good work.** AI Advisor taught tests that let the judge read a shortened log, not the file that was saved. The guide now names the file, and the build warns about the old form. **If your component saves a file, look at its checks and build it again.**
+- **A lock could block harmless commands.** An empty `.git` folder above the project made it search everything next to the project, run past its ten seconds and then block. It now skips such a folder, as Git does, and it searches 40,000 files in less than 0.1 seconds instead of 1.5. Checking a command with a long list of files needs far fewer file lookups; on a slow Mac that also ran out of time. **Build your locks again to get this.**
+- The demo's push lock also covers `git subtree push`, and the demo no longer says that Cursor can run a lock.
+
+**New**
+
+- `python3 demo/live.py` starts the real tool on the demo project, with your own request. Four real conversations are in `demo/evidence/live/`.
+
+**Checked:** in a setup with many other plugins, on Sonnet. Before, it started in 16 of 24 requests where it should. With the final wording it started in 33 of 33, and in none of 18 ordinary requests. Five of those kinds of request were not used while fixing it. This was measured in Claude Code only; the other coding agents get the new description but no reminder.
 
 ## 0.7.1: tested end to end
 

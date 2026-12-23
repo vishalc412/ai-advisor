@@ -198,6 +198,17 @@ def check_cases(folder, kinds):
     return errors + ["evals: no case tagged [%s]: %s" % (tag, why) for tag, why in CASE_TAGS.items() if tag not in seen]
 
 
+def blind_graders(folder):
+    """A judge that reads the log does not see what was saved, so it fails good work or passes bad work."""
+    out = []
+    for case in sorted(p for p in folder.glob("*") if (p / "prompt.md").is_file()):
+        if "Write" in as_list(split_frontmatter(read_text(case / "prompt.md"))[0].get("allowed_tools", "")):
+            out += ["evals/%s/graders/%s: the judge reads a shortened log, not the file that was saved; name it with "
+                    "focus: {source: file, path: <file>}" % (case.name, g.name) for g in sorted((case / "graders").glob("*.md"))
+                    if split_frontmatter(read_text(g))[0].get("focus") == "trace"]
+    return out
+
+
 def test_sheet(folder, name):
     """The same cases as a checklist, for coding agents without an eval runner."""
     out = ["# Tests: %s" % name, "", "Give each request to a fresh session, then check the result.", ""]
@@ -397,6 +408,7 @@ def prepare(root, name, hosts):
     result["out"].update({p: t.encode("utf-8") for p, t in whole.items()})
     result["notes"] += notes
     result["errors"] += check_cases(folder / "evals", result["kinds"])
+    result["warnings"] += blind_graders(folder / "evals")
     result["warnings"] += ["%s was decided but no rule uses it" % d["id"] for d in record["decisions"]
                            if d["id"] not in used and not d["builds"] and not d["topic"].casefold().startswith(SETTINGS)]
     return result
