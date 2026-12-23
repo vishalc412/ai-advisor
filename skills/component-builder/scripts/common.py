@@ -10,8 +10,9 @@ STANDARDS = "STANDARDS.md"
 ROUND = "round"  # the frozen old version while an improvement is being tried
 KINDS = ("skill", "agent", "instructions", "prompt", "hook", "mcp", "script", "bundle", "nothing")
 PART_KINDS = tuple(k for k in KINDS if k not in ("bundle", "nothing"))
-BUILDABLE = ("skill", "agent", "instructions", "prompt")
-SOURCE_FILE = {"skill": "SKILL.md", "agent": "AGENT.md", "instructions": "INSTRUCTIONS.md", "prompt": "PROMPT.md"}
+BUILDABLE = ("skill", "agent", "instructions", "prompt", "script", "mcp")
+CARRIES_FILES = ("script", "mcp")  # their source is a folder files/ that is copied into the project as it is
+SOURCE_FILE = {"skill": "SKILL.md", "agent": "AGENT.md", "instructions": "INSTRUCTIONS.md", "prompt": "PROMPT.md", "mcp": "MCP.json"}
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 MARK = re.compile(r"[ \t]*<!--\s*([EDL]\d+(?:[\s,;]+[EDL]\d+)*)\s*-->", re.I)
 FENCE = re.compile(r"^\s*(```+|~~~+)")
@@ -56,7 +57,7 @@ def in_round(root, name):
 def load(root, name):
     path = workspace(root, name) / "record.json"
     if not path.is_file():
-        raise Problem("no record at %s; run record.py start first" % path)
+        raise Problem("no record at %s; write design.json there and run make.py" % path)
     record = read_json(path)
     if {"name", "goal", "kind", "evidence", "decisions", "questions"} - set(record):
         raise Problem("%s is incomplete; restore it from your version control" % path)

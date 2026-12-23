@@ -4,7 +4,7 @@ Free checks run in every build. They show that the files are well formed and tra
 
 ## Write the cases
 
-Skills and agents ship with their tests. Write three to six before the trial in `.ai-advisor/<name>/evals/<case-name>/`, from the interview. The build stops until each of these tags appears:
+Skills and agents ship with their tests. `make.py` writes them from `tests` in `design.json`, into `.ai-advisor/<name>/evals/<case-name>/`. Two to four are enough to start. Add or sharpen cases there by hand when you improve a component. The build stops until each of these tags appears:
 
 | Tag | The case |
 |---|---|
@@ -66,9 +66,9 @@ A case tagged `held-out` is one that nobody looks at while changing the componen
 
 ## The first real trial
 
-1. Use the target and the restore plan agreed in the final review.
+1. Use the target and the restore plan from the draft.
 2. For each assumption the trial touched, record `confirmed` or `rejected`, with what was seen. One success confirms it for that kind of system only; say which in the note.
-3. If something was rejected, record what is true instead as a `failure` with its source. Rewrite the lines the builder names, repeat the final review, and build again.
+3. If something was rejected, record what is true instead as a `failure` with its source. Rewrite the lines the builder names, get their yes, and run `build.py` again.
 4. Turn each surprise into a new test case.
 
 Results come from real runs or from the developer. Never record a result you expect.

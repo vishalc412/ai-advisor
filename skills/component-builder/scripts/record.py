@@ -31,8 +31,27 @@ def next_id(letter, items):
     return "%s%d" % (letter, len(items) + 1)
 
 
+def plain(text):
+    """One spelling for "A. A skill (my pick)" and "skill"."""
+    text = re.sub(r"\([^)]*\)", " ", text.casefold())
+    text = re.sub(r"^\s*(?:option\s+)?[a-z][.):]\s+", "", text)
+    return " ".join(re.sub(r"\b(?:an?|the|my pick|recommended)\b", " ", text).split()).strip(" .,;:!")
+
+
+def kinds_in(text):
+    text = re.sub(r"instruction files?|\bagents\.md|\bclaude\.md", "instructions", text.casefold())
+    return {k for k in KINDS if re.search(r"\b%s\b" % k, re.sub(r"\block\b", "hook", text))}
+
+
 def overridden(decision):
-    return decision["chosen"].strip(" .,;:!").casefold() != decision["recommended"].strip(" .,;:!").casefold()
+    """Did the developer go another way? Only the wording may differ, such as "a skill" and "skill"."""
+    one, two = decision["recommended"], decision["chosen"]
+    if decision.get("builds") and kinds_in(one) and kinds_in(one) == kinds_in(two):
+        return False
+    letter = re.compile(r"\s*(?:option\s+)?([a-z])(?:[.):]\s.*|\s*)$", re.I | re.S)
+    if letter.match(one) and letter.match(two) and min(len(plain(one)), len(plain(two))) <= 1:
+        return letter.match(one)[1].casefold() != letter.match(two)[1].casefold()
+    return plain(one) != plain(two)
 
 
 def already_good(record):
@@ -77,7 +96,8 @@ def blockers(record):
         out.append("what to build is not decided: record a decision with --builds")
     if not record["evidence"]:
         out.append("no evidence: record what the user said, or an assumption")
-    if not any(e["type"] in ("example", "failure") for e in record["evidence"]) and not record.get("no_example"):
+    if record["kind"] in SHAPES_BEHAVIOUR and not record.get("no_example") and not any(
+            e["type"] in ("example", "failure") for e in record["evidence"]):
         out.append("no example: ask for a real one, or save their answer with 'no-example' if they have none yet")
     if record["kind"] == "bundle" and len(record.get("parts", [])) < 2:
         out.append("a bundle needs at least two parts: add each with 'part'")
@@ -108,6 +128,8 @@ def cited(root, name):
 
 def status(record, used):
     """Judge only what the source relies on; an assumption that no rule uses any more does not count."""
+    if record["kind"] in ("script", "mcp"):
+        return "BUILT: whether it works shows when you run its check%s" % (": " + record["check"] if record.get("check") else "")
     if record["kind"] == "hook" and all(lock["blocks"] == "nothing" for lock in record.get("locks", [])):
         return "NO LOCKS: nothing is held by a machine now"
     if record["kind"] == "hook":
@@ -118,7 +140,7 @@ def status(record, used):
     waiting = [e for e in untested(record) if used is None or e["id"] in used]
     if waiting:
         return "UNPROVEN: %d assumption(s) not tested in real use" % len(waiting)
-    if any(e["type"] in ("example", "failure") or e["result"] == "confirmed" for e in record["evidence"]):
+    if any(e["type"] in ("example", "failure") or e["result"] == "confirmed" for e in record["evidence"] if used is None or e["id"] in used):
         return "GROUNDED: its rules rest on real examples or results. %s" % (
             "The comparison is in DECISIONS.md" if record.get("verdict") else "Whether it helps has not been measured")
     return "UNPROVEN: no rule rests on a real example or result yet"
@@ -196,6 +218,10 @@ def render(record, used):
         out += ["", "## Questions", ""]
         out += ["- %s %s: %s" % (q["id"], q["text"], q["answer"] or "OPEN") for q in record["questions"]]
     return "\n".join(out) + "\n"
+
+
+def new(name, goal):
+    return {"schema": 2, "name": name, "goal": goal, "kind": None, "evidence": [], "decisions": [], "questions": [], "review": None}
 
 
 def parser():
@@ -314,8 +340,7 @@ def main():
         folder = workspace(args.root, valid_name(args.name))
         if (folder / "record.json").exists():
             raise Problem("%s already exists; continue it, or choose another name" % folder)
-        save(args.root, {"schema": 2, "name": args.name, "goal": args.goal, "kind": None, "evidence": [],
-                         "decisions": [], "questions": [], "review": None})
+        save(args.root, new(args.name, args.goal))
         print("started %s" % folder)
         rules = home(args.root) / STANDARDS
         lines = [x for x in rules.read_text(encoding="utf-8").splitlines() if x.startswith("- ")] if rules.is_file() else []
@@ -350,6 +375,9 @@ def main():
         item = {"id": next_id("E", record["evidence"]), "type": args.type, "text": args.text,
                 "source": args.source, "result": None, "note": ""}
         record["evidence"].append(item)
+        reopen = False  # a new fact does not change what was agreed
+        if record["review"]:
+            print("NOTE  the approval stands. Mention this when you hand over: %s" % args.text)
     elif args.action == "decide":
         old = find(record["decisions"], args.replaces) if args.replaces else None
         if old and old["builds"] and not args.builds:

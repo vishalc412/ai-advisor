@@ -4,6 +4,8 @@ A narrated, captioned video of about three minutes. It begins with two real Clau
 
 In the sessions only Priya's lines are written in advance. Waiting time is sped up, and the video says so.
 
+It was recorded with version 0.7.2, so it shows an older, longer conversation than today's.
+
 | File | What |
 |---|---|
 | `script.json` | the narration, line by line, and what happens on screen during each line |

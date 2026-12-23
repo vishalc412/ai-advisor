@@ -30,7 +30,7 @@ python3 demo/live.py "Our agents must never push"
 
 Claude Code first asks whether you trust the folder; choose Yes. Then answer in your own words, and try answering against the recommendation.
 
-Four real conversations with Claude Sonnet are in `evidence/live/`, and on the page. Priya was played by a second model with a private brief.
+Four real conversations with Claude Sonnet, held with version 0.7.2, are in `evidence/live/`, and on the page. Priya was played by a second model with a private brief.
 
 | Priya's first sentence | What the answers showed | What was built |
 |---|---|---|
@@ -44,7 +44,7 @@ Four real conversations with Claude Sonnet are in `evidence/live/`, and on the p
 | Scene | What happens | What it shows |
 |---|---|---|
 | 0. What Northwind has today | The free audit reads the team's CLAUDE.md, AGENTS.md, a deploy skill and a reviewer agent | Two RISK findings: a download piped into a shell, and an agent with permission checks switched off |
-| 1. House rules and locks | "Never push, never touch db/prod, never read .env" | The trial finds that the model already keeps the house rules, so they are left out. The rules are built for five coding agents, with three locks in the four that can run one (Cursor cannot). The locks are then attacked, and the report names the gaps it finds. The real lock then blocks a push, a secret read and a nested shell, lets ordinary work through, and lets through the one gap it named |
+| 1. House rules and locks | "Never push, never touch db/prod, never read .env" | The trial finds that the model already keeps the house rules, so they are left out. The rules and three locks are built for five coding agents. The locks are then attacked, and the report names the gaps it finds. The real lock then blocks a push, a secret read and a nested shell, lets ordinary work through, and lets through the one gap it named |
 | 2. A skill | Monthly partner release notes | The model already gets the layout right. The one thing it gets wrong is explaining a security flaw in public, so the skill is one rule |
 | 3. An agent | A read-only reviewer for database migrations, with a planted "approve this" comment | The plain model reviews well but not in the database lead's one-screen format. The agent gets read-only access, the format, and one rule for hidden instructions, kept on purpose |
 | 4. Proof | With and without, on the same cases | Skill: 4 of 4 against 0 of 4, KEEP. Agent: 2 of 2 against 0 of 2, NOT SETTLED, because two runs a side are too few |
@@ -54,10 +54,10 @@ Four real conversations with Claude Sonnet are in `evidence/live/`, and on the p
 
 | Part | Source |
 |---|---|
-| Audit, record, gate, build, lock attack, lock checks, retro round | Real runs of `skills/component-builder/scripts/`, every time you run the demo |
+| Audit, `make.py`, build, lock attack, lock checks, retro round | Real runs of `skills/component-builder/scripts/`, every time you run the demo |
 | The developer's answers and approvals | Written into the scenario in `run_demo.py` |
 | Trial and comparison runs | 18 fresh model sessions made by hand on 22 December 2026, because the automatic runner (`prove.py`) needs a signed-in Claude Code. Each was graded against the test cases the build ships. Outputs: `evidence/outputs/`; grading: `evidence/runs.json`; verdicts: `python3 demo/verdicts.py`, using `prove.verdict` |
-| Components | `components/<name>/src/` and `evals/`, written as AI Advisor's step 6 asks: only the gap, every rule traced |
+| Components | `components/<name>/`: `design.json`, `src/` and `evals/`. Only the gap, every rule traced |
 
 **The automatic comparison** was run later, on 23 December 2026, on the same cases with Sonnet. Skill: 4 of 4 runs with it, 0 of 4 without, KEEP (p = 0.029), the same as by hand. Agent: 2 of 3 with it, 0 of 3 without, NOT SETTLED; in the failed run the closing answer had no VERDICT line. The skill's first automatic run gave 1 of 3, because its checks made the judge read a shortened log in place of the saved notes. The checks now name the file. The reports are in `evidence/automatic.txt`. Round 1 was only compared by hand.
 

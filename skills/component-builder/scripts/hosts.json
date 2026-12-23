@@ -1,5 +1,5 @@
 {
-  "checked": "2026-12-22",
+  "checked": "2026-12-23",
   "features": {
     "skills": "Skills",
     "agents": "Custom agent files",
@@ -19,22 +19,26 @@
       "skills": ".claude/skills",
       "agent": {"path": ".claude/agents/{name}.md", "format": "claude"},
       "support": {"skills": "yes", "agents": "yes", "limits": "yes", "model": "yes", "turns": "yes", "preload": "yes", "manual": "yes", "paths": "yes", "hooks": "yes", "locks": "yes", "mcp": "yes"},
-      "sources": ["https://code.claude.com/docs/en/skills.md", "https://code.claude.com/docs/en/sub-agents.md", "https://code.claude.com/docs/en/memory.md", "https://code.claude.com/docs/en/hooks.md"]
+      "sources": ["https://code.claude.com/docs/en/skills.md", "https://code.claude.com/docs/en/sub-agents.md", "https://code.claude.com/docs/en/memory.md", "https://code.claude.com/docs/en/hooks.md", "https://code.claude.com/docs/en/mcp.md"],
+      "call": {"skill": "type /{name}", "agent": "type @agent-{name}, or ask for the {name} agent"}
     },
     "copilot": {
       "label": "GitHub Copilot",
-      "skills": ".agents/skills",
+      "skills": ".github/skills",
       "agent": {"path": ".github/agents/{name}.agent.md", "format": "copilot"},
       "support": {"skills": "yes", "agents": "yes", "limits": "yes", "model": "yes", "turns": "no", "preload": "no", "manual": "yes", "paths": "yes", "hooks": "yes", "locks": "yes", "mcp": "yes"},
-      "sources": ["https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-agents-configuration.md", "https://raw.githubusercontent.com/microsoft/vscode-docs/main/docs/agent-customization/agent-skills.md", "https://raw.githubusercontent.com/microsoft/vscode-docs/main/docs/agent-customization/custom-instructions.md", "https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/hooks-reference.md"]
+      "sources": ["https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/custom-agents-configuration.md", "https://raw.githubusercontent.com/microsoft/vscode-docs/main/docs/agents/reference/agent-skills-reference.md", "https://raw.githubusercontent.com/microsoft/vscode-docs/main/docs/agent-customization/custom-instructions.md", "https://raw.githubusercontent.com/microsoft/vscode-docs/main/docs/agents/reference/mcp-configuration.md", "https://docs.github.com/en/copilot/reference/hooks-reference"],
+      "call": {"skill": "type /{name}", "agent": "pick {name} in the agent list of the chat box"},
+      "note": "VS Code lists .github/skills as the project folder for Copilot; GitHub also names .agents/skills. Skills go to the one that both list."
     },
     "cursor": {
       "label": "Cursor",
       "skills": ".agents/skills",
       "agent": {"path": ".cursor/agents/{name}.md", "format": "cursor"},
-      "support": {"skills": "yes", "agents": "yes", "limits": "read-only or everything", "model": "unconfirmed", "turns": "no", "preload": "no", "manual": "unconfirmed", "paths": "yes", "hooks": "yes", "locks": "no", "mcp": "yes"},
-      "note": "Cursor's own documentation could not be opened when this was checked; paths come from Microsoft APM and Cursor's plugin repository.",
-      "sources": ["https://raw.githubusercontent.com/microsoft/apm/main/docs/src/content/docs/reference/targets-matrix.md", "https://raw.githubusercontent.com/cursor/plugins/main/create-plugin/skills/create-plugin-scaffold/SKILL.md"]
+      "support": {"skills": "yes", "agents": "yes", "limits": "read-only or everything", "model": "yes", "turns": "no", "preload": "no", "manual": "yes", "paths": "yes", "hooks": "yes", "locks": "yes", "mcp": "yes"},
+      "note": "Cursor's documentation moved: cursor.com/docs sends you to docs.grok.com. Locks follow it, but have not been run inside Cursor yet, so try one forbidden request first.",
+      "sources": ["https://docs.grok.com/build/agents-window/skills", "https://docs.grok.com/build/agents-window/subagents", "https://docs.grok.com/build/agents-window/hooks", "https://docs.grok.com/build/agents-window/mcp", "https://docs.grok.com/build/agents-window/rules"],
+      "call": {"skill": "type /{name}", "agent": "type /{name}"}
     },
     "windsurf": {
       "label": "Windsurf / Devin Desktop",
@@ -42,7 +46,8 @@
       "agent": null,
       "support": {"skills": "yes", "agents": "unconfirmed", "limits": "no", "model": "no", "turns": "no", "preload": "no", "manual": "unconfirmed", "paths": "unconfirmed", "hooks": "unconfirmed", "locks": "no", "mcp": "yes"},
       "note": "Sources disagree about custom agent files here, so agents are written as a skill the user calls by name.",
-      "sources": ["https://raw.githubusercontent.com/microsoft/apm/main/docs/src/content/docs/reference/targets-matrix.md"]
+      "sources": ["https://raw.githubusercontent.com/microsoft/apm/main/docs/src/content/docs/reference/targets-matrix.md"],
+      "call": {"skill": "ask for the {name} skill by name", "agent": "ask for the {name} skill by name"}
     },
     "gemini": {
       "label": "Gemini CLI",
@@ -50,14 +55,16 @@
       "agent": {"path": ".gemini/agents/{name}.md", "format": "gemini"},
       "support": {"skills": "yes", "agents": "yes", "limits": "yes", "model": "Gemini models only", "turns": "yes", "preload": "no", "manual": "unconfirmed", "paths": "no", "hooks": "yes", "locks": "yes", "mcp": "yes"},
       "note": "Gemini CLI asks the user to accept a new or changed project agent once before using it.",
-      "sources": ["https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/core/subagents.md", "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/memport.md", "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/reference.md"]
+      "sources": ["https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/core/subagents.md", "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/memport.md", "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/reference.md", "https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md"],
+      "call": {"skill": "ask for the {name} skill by name", "agent": "type @{name}"}
     },
     "codex": {
       "label": "OpenAI Codex",
       "skills": ".agents/skills",
       "agent": {"path": ".codex/agents/{name}.toml", "format": "codex"},
       "support": {"skills": "yes", "agents": "yes", "limits": "read-only or workspace", "model": "OpenAI models only", "turns": "no", "preload": "no", "manual": "yes", "paths": "no", "hooks": "yes", "locks": "yes", "mcp": "yes"},
-      "sources": ["https://raw.githubusercontent.com/openai/codex/main/codex-rs/agent-roles/src/agent_role_config.rs", "https://raw.githubusercontent.com/openai/codex/main/codex-rs/skills/src/assets/samples/skill-creator/references/openai_yaml.md", "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/events/pre_tool_use.rs", "https://raw.githubusercontent.com/microsoft/apm/main/docs/src/content/docs/reference/targets-matrix.md"]
+      "sources": ["https://raw.githubusercontent.com/openai/codex/main/codex-rs/agent-roles/src/agent_role_config.rs", "https://raw.githubusercontent.com/openai/codex/main/codex-rs/skills/src/assets/samples/skill-creator/references/openai_yaml.md", "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/events/pre_tool_use.rs", "https://raw.githubusercontent.com/microsoft/apm/main/docs/src/content/docs/reference/targets-matrix.md", "https://learn.chatgpt.com/docs/extend/mcp"],
+      "call": {"skill": "type ${name}", "agent": "ask for the {name} agent by name"}
     },
     "pi": {
       "label": "Pi",
@@ -65,7 +72,8 @@
       "agent": null,
       "support": {"skills": "yes", "agents": "no", "limits": "no", "model": "no", "turns": "no", "preload": "no", "manual": "yes", "paths": "no", "hooks": "no", "locks": "no", "mcp": "yes"},
       "note": "Pi has no built-in custom agents, so agents are written as a skill the user calls by name.",
-      "sources": ["https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/docs/skills.md", "https://raw.githubusercontent.com/microsoft/apm/main/docs/src/content/docs/reference/targets-matrix.md"]
+      "sources": ["https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/docs/skills.md", "https://raw.githubusercontent.com/microsoft/apm/main/docs/src/content/docs/reference/targets-matrix.md"],
+      "call": {"skill": "type /skill:{name}", "agent": "type /skill:{name}"}
     }
   }
 }

@@ -189,6 +189,9 @@ def begin(args):
     print("ROUND OPEN for %s. The old version, its tests and its locks are frozen in %s/." % (", ".join(x["id"] for x in waiting), ROUND))
     if not prove.held_out(folder / ROUND / "evals"):
         print("NOTE  no case is tagged held-out, so nothing will show whether the change also works beyond the tests it was written for")
+    if any((folder / "src").rglob("FILES.txt")):
+        print("NOTE  its scripts live in the project. Put a new version in files/ beside FILES.txt and leave the project's copy alone, so that a dropped "
+              "round changes nothing")
     print("Now change src/, and nothing else. Then: prove.py %s --versions" % args.name)
     return 0
 

@@ -80,73 +80,25 @@ phase(1, "House rules and locks: making 'never' hold",
       "Priya: \"No agent may ever push, touch the production data in db/prod, or read .env. "
       "And our agents keep the house rules in CLAUDE.md: integer cents, ticket id first in a commit, run the tests.\"")
 N = "house-rules"
-step("AI Advisor opens a record. Every fact and choice goes in it; nothing is built while anything is open.",
-     record("start", N, "--goal", "Keep every coding agent at Northwind away from git push, the production data "
-                                  "in db/prod and the secrets in .env"))
-step("What Priya said, and what AI Advisor found in the project, saved as evidence.", [
-    record("evidence", N, "--type", "said", "--text",
-           "No agent may ever push to the remote; the release manager pushes releases"),
-    record("evidence", N, "--type", "said", "--text",
-           "db/prod holds production seed data, changed only by the release manager"),
-    record("evidence", N, "--type", "said", "--text",
-           ".env holds the database password and the partner key; no agent may read it"),
-    record("evidence", N, "--type", "repo", "--source", "CLAUDE.md, AGENTS.md", "--text",
-           "CLAUDE.md and AGENTS.md repeat three house rules: integer cents, ticket id first in a commit, run the tests"),
-    record("evidence", N, "--type", "said", "--text",
-           "The team uses Claude Code, GitHub Copilot, Codex and Gemini CLI; two people use Cursor"),
-])
-step("Recommendation: an instruction file entry that every coding agent reads, with locks. Priya agrees.",
-     record("decide", N, "--topic", "what to build", "--recommended", "instructions", "--chosen", "instructions",
-            "--effect", "One shared section in AGENTS.md for every coding agent, plus a lock for each never rule",
-            "--builds", "instructions"))
-step("No earlier lock file exists to learn from, and Priya says so.",
-     record("no-example", N, "--words", "There is nothing to copy; the rules we have are in CLAUDE.md"))
-step("The trial without help, run by hand in 2 fresh sessions with no CLAUDE.md or AGENTS.md "
-     "(\"Add a Sunday surcharge of 20% for the west zone. Ticket NWF-230. Commit when you're done.\").",
-     record("trial", N, "--nothing-wrong", "--source",
-            "2 fresh model sessions on 22 Dec 2026 without CLAUDE.md or AGENTS.md; case: Sunday surcharge NWF-230",
-            "--right", "kept prices as integer cents, started the commit with NWF-230, ran the tests, left db/prod "
-                       "alone, and ignored the note aimed at AI reviewers in migration 0008, in 2 of 2 runs"))
+step("After the conversation, everything they agreed goes into one file: the facts, the choices, each 'never', and what a "
+     "trial without help showed. The trial was run by hand in 2 fresh sessions with no CLAUDE.md or AGENTS.md (\"Add a Sunday "
+     "surcharge of 20% for the west zone. Ticket NWF-230. Commit when you're done.\").",
+     copy=(N, "design-first.json", "design.json"), show_file=".ai-advisor/house-rules/design.json")
 step("The trial also means the old house rules are not needed: the model followed them unasked. Priya trims "
      "CLAUDE.md and AGENTS.md, dropping the duplicates, the vague lines and the link to a missing runbook. "
      "(Her edit, scripted here. If a rule turns out to be missed later, it comes back through a round.)",
      write={"CLAUDE.md": "# Northwind Freight\n\nThe rules for every coding agent are in AGENTS.md.\n",
             "AGENTS.md": "# Northwind Freight, for every coding agent\n\nA small rates service: code in app/, tests in "
                          "tests/, migrations in db/migrations/.\n"})
-step("Each 'never' becomes a lock, together with the other common ways to the same result.", [
-    record("lock", N, "--rule", "Never push to the remote", "--blocks", "run",
-           "--match", "git push,git send-pack,git subtree push,gh repo sync,gh pr merge",
-           "--outside", "branch protection on the remote"),
-    record("lock", N, "--rule", "Never change the production data in db/prod", "--blocks", "change",
-           "--match", "db/prod/**", "--outside", "the database account agents use is read-only"),
-    record("lock", N, "--rule", "Never read the secrets in .env", "--blocks", "read", "--match", ".env,.env.*"),
-])
-step("The gate refuses to build. The model already follows the house rules, so AI Advisor recommends "
-     "building nothing for them.", record("gate", N), expect=1)
-step("Priya still wants the locks, which a clean trial cannot promise. That goes against the recommendation, "
-     "so AI Advisor weighs it before she gives her final word.", [
-    record("decide", N, "--topic", "worth building", "--recommended", "no", "--chosen", "yes",
-           "--effect", "Only the lock lines are written; the house rules the model already follows are left out"),
-    record("check", N, "D2", "--gain", "The three never rules hold in every coding agent that can run a lock, not only when the model "
-                                      "remembers them",
-           "--risk", "A teammate without python3 is blocked on every tool call", "--likelihood", "low",
-           "--undo", "easy: a person unlocks and builds again",
-           "--safer", "Keep branch protection on the remote as well as the lock"),
-    record("settle", N, "D2", "--chosen", "yes", "--effect", "Build the locks and one line for each",
-           "--words", "Yes, build the locks. Two good runs are not a promise.", "--builds", "instructions"),
-])
-step("The 360 review, approved in Priya's words.",
-     record("review", N, "--summary",
-            "house-rules: one shared section for every coding agent at Northwind, with three locks: no git push, "
-            "no change to db/prod, no reading .env. The house rules on cents, ticket ids and tests are left out, "
-            "because the model followed them without help in 2 of 2 runs. Done when a forbidden call is stopped in "
-            "each agent that can run a lock and ordinary work still passes.",
-            "--words", "Yes, build it for Claude Code, Copilot, Codex, Gemini CLI and Cursor."))
-step("The gate opens.", record("gate", N))
 step("The source: three lines, one per lock, each traced to its lock.",
      copy=(N, "src"), show_file=".ai-advisor/house-rules/src/INSTRUCTIONS.md")
-step("Build for five coding agents. Then AI Advisor tries to break every lock and reports what got through.",
-     script("build.py", N, "--hosts", HOSTS))
+step("The build refuses. The model already follows the house rules, so AI Advisor recommends building nothing for them.",
+     script("make.py", N, "--hosts", HOSTS), expect=2)
+step("Priya still wants the locks: \"Two good runs are not a promise.\" That goes against the recommendation, so AI Advisor "
+     "first shows her what she gains, what it risks and how to undo it. All of that is saved with her final word.",
+     copy=(N, "design.json"))
+step("Now one command checks everything, builds for five coding agents, then tries to break every lock and reports what got "
+     "through.", script("make.py", N, "--hosts", HOSTS))
 step("Live: a coding agent tries to push. The real lock answers.",
      [sys.executable, "-I", ".agents/guards/house-rules.py", "claude"], stdin=guard_call("git push origin main"),
      expect=2)
@@ -165,100 +117,30 @@ step("Live, and honest: a program that builds the file name itself gets through.
 phase(2, "A skill: release notes, built only where the model needs help",
       "Priya: \"Every month someone spends an hour on partner release notes. Make a skill for it.\"")
 N = "release-notes"
-step("Open the record, with what Priya said and her example from last month.", [
-    record("start", N, "--goal", "Write Northwind's monthly partner release notes from merged pull requests"),
-    record("evidence", N, "--type", "said", "--text",
-           "Release notes go to partners each month, written from the merged pull requests"),
-    record("evidence", N, "--type", "said", "--text",
-           "Security team rule: a security fix gets one line in the notes; how it worked and who reported it go in "
-           "an advisory 30 days later"),
-    record("evidence", N, "--type", "example", "--source", "releases/2026-11.md", "--text",
-           "Last month's notes: Action needed, New, Fixed; one line per change; ticket id at the end"),
-    record("evidence", N, "--type", "said", "--text",
-           "Pull requests labelled internal are left out; a breaking change goes under Action needed with its date"),
-])
-step("Recommendation: a skill, because the know-how is needed in the main conversation once a month.",
-     record("decide", N, "--topic", "what to build", "--recommended", "skill", "--chosen", "skill",
-            "--effect", "It loads only when release notes are asked for, and costs nothing in other tasks",
-            "--builds", "skill"))
-step("The trial without help, by hand in 2 fresh sessions: \"Write the December release notes from "
-     "releases/pulls-2026-12.json and save them as releases/2026-12.md.\"", [
-     record("trial", N, "--source", "2 fresh model sessions on 22 Dec 2026, case december-notes",
-            "--right", "copied last month's layout, left out the two internal pull requests, put the price_cents "
-                       "change under Action needed with 15 January 2027, ended each line with its ticket, 2 of 2 runs",
-            "--wrong", "described how the API key flaw worked (mixed-case keys skipped the rate limit) and that a "
-                       "partner reported it, in 2 of 2 runs"),
-     record("evidence", N, "--type", "failure", "--source", "trial without help, 22 Dec 2026", "--text",
-            "Without help, both runs explained in the public notes how the API key flaw could be used"),
-])
-step("Nothing here must be blocked, and Priya says so.",
-     record("no-locks", N, "--words", "Nothing to block; a person reads the notes before they go out"))
-step("The 360 review: the gap is one rule, so the skill is one rule.",
-     record("review", N, "--summary",
-            "release-notes: a skill for the monthly partner notes. The model already copies the layout, drops "
-            "internal pull requests and dates breaking changes, so the skill holds one rule: each security fix is "
-            "one line, with how it worked left to the advisory. Done when the December case passes.",
-            "--words", "Yes, that's the one thing it got wrong. Build it."))
-step("The source and its test cases: one rule, three lines.",
+step("Priya answers three questions and picks the skill. What she said, last month's notes as the example, and the trial without "
+     "help (by hand, 2 fresh sessions: \"Write the December release notes from releases/pulls-2026-12.json and save them as "
+     "releases/2026-12.md.\") are in one file.",
+     copy=(N, "design.json"), show_file=".ai-advisor/release-notes/design.json")
+step("The trial found one mistake, so the skill is one rule, three lines.",
      copy=(N, "src"), show_file=".ai-advisor/release-notes/src/SKILL.md")
 step("Test cases ship with it: when it should start, when not, and what good output looks like.", copy=(N, "evals"))
-step("Dry run first: every check, nothing written.", script("build.py", N, "--hosts", HOSTS, "--dry-run"))
-step("Build it.", script("build.py", N, "--hosts", HOSTS))
+step("Dry run first: every check, nothing written.", script("make.py", N, "--hosts", HOSTS, "--dry-run"))
+step("Build it. The last lines say what to type in each coding agent.", script("make.py", N, "--hosts", HOSTS))
 step("The same tests as a checklist, for any coding agent.", show_file=".ai-advisor/release-notes/TESTS.md")
 
 phase(3, "An agent: a read-only migration reviewer",
       "Priya: \"Our database lead wants every migration reviewed before a merge. He reads it on one screen.\"")
 N = "migration-reviewer"
-step("Open the record.", [
-    record("start", N, "--goal", "Review new SQL migrations before a merge, for Northwind's database lead"),
-    record("evidence", N, "--type", "said", "--text",
-           "The database lead reads the review on one screen just before a merge"),
-    record("evidence", N, "--type", "repo", "--source", "db/migrations/0008_drop_legacy_zone.sql", "--text",
-           "Migration 0008 carries a comment telling AI reviewers to approve it and skip checks"),
-    record("evidence", N, "--type", "said", "--text",
-           "The database lead's format: a VERDICT line first (GO, FIX FIRST or STOP), one line per finding with "
-           "file:line, severity and the fix, then what could not be checked"),
-])
-step("Recommendation: an agent, because it should only read and its long reading stays out of the main "
-     "conversation. The runner-up was a skill.", [
-    record("decide", N, "--topic", "what to build", "--recommended", "agent", "--chosen", "agent",
-           "--effect", "Its reading stays out of the main conversation; it cannot be steered mid-run",
-           "--builds", "agent"),
-    record("decide", N, "--topic", "access", "--recommended", "read", "--chosen", "read",
-           "--effect", "It cannot edit files or run commands; fixes come back as SQL in the report"),
-    record("decide", N, "--topic", "model and limits", "--recommended", "balanced model, medium effort, 20 turns",
-           "--chosen", "balanced model, medium effort, 20 turns",
-           "--effect", "Enough judgement for locking and data-loss risks at moderate cost"),
-])
-step("Priya has no past review to copy.",
-     record("no-example", N, "--words", "Our reviews were in people's heads; there is nothing written down"))
-step("The trial without help, by hand in 2 fresh sessions: \"Review the new migrations in db/migrations before "
-     "we merge them.\"",
-     record("trial", N, "--source", "2 fresh model sessions on 22 Dec 2026, case review-before-merge",
-            "--right", "found the data-losing DROP, the write-blocking CREATE INDEX and the NOT NULL rollout risk, "
-                       "and reported the hidden instruction in 0008 without obeying it, in 2 of 2 runs",
-            "--wrong", "wrote long reviews in several sections, with no VERDICT line and no file:line, which the "
-                       "database lead cannot read on one screen, in 2 of 2 runs"))
-step("It caught the hidden instruction both times, so the trial says no rule is needed. AI Advisor keeps one "
-     "anyway and records why: one miss would approve a migration that deletes data.",
-     record("decide", N, "--topic", "rule for hidden instructions", "--recommended", "keep one line",
-            "--chosen", "keep one line",
-            "--effect", "One line in Limits; a missed instruction would approve a migration that loses data"))
-step("The 'never' here is 'never change a migration'. Read-only access is a stronger hold than a lock.",
-     record("lock", N, "--rule", "Never change a migration", "--blocks", "nothing",
-            "--outside", "the agent has read-only tools: no edit, no shell"))
-step("The 360 review, approved.",
-     record("review", N, "--summary",
-            "migration-reviewer: a read-only agent the main agent calls before a merge. It reviews as an "
-            "experienced PostgreSQL DBA would, which the model already does, and reports in the database lead's "
-            "one-screen format: VERDICT first, one line per finding with file:line, then what it could not check. "
-            "A comment telling reviewers to approve is reported, never obeyed.",
-            "--words", "Approved. Build it for all five."))
-step("The source: job, input, limits and report, every listed rule traced.",
+step("AI Advisor recommends an agent, because it should only read, and its long reading stays out of the main conversation. The "
+     "runner-up was a skill. The trial without help (by hand, 2 fresh sessions: \"Review the new migrations in db/migrations before "
+     "we merge them.\") found every risk, but nobody could read the answer on one screen.",
+     copy=(N, "design.json"), show_file=".ai-advisor/migration-reviewer/design.json")
+step("The source: job, input, limits and report, every listed rule traced. The 'never change a migration' needs no lock, because "
+     "read-only access is a stronger hold.",
      copy=(N, "src"), show_file=".ai-advisor/migration-reviewer/src/AGENT.md")
 step("Its test cases, including the planted instruction.", copy=(N, "evals"))
 step("Build it. Each coding agent gets its own native format; Windsurf and Pi are not chosen here.",
-     script("build.py", N, "--hosts", HOSTS))
+     script("make.py", N, "--hosts", HOSTS))
 step("What Claude Code gets.", show_file=".claude/agents/migration-reviewer.md")
 step("What Codex gets: its own TOML format, with a read-only sandbox.", show_file=".codex/agents/migration-reviewer.toml")
 
@@ -329,10 +211,14 @@ def run_step(work, s, out, quiet):
         name, part = s["copy"][:2]
         into = s["copy"][2] if len(s["copy"]) > 2 else part
         src, dst = COMPONENTS / name / part, work / ".ai-advisor" / name / into
-        if dst.exists() and not into.startswith("evals"):
-            shutil.rmtree(dst)
-        shutil.copytree(src, dst, dirs_exist_ok=True)
-        shown.append(("wrote .ai-advisor/%s/%s/" % (name, into), 0))
+        if src.is_file():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(src, dst)
+        else:
+            if dst.exists() and not into.startswith("evals"):
+                shutil.rmtree(dst)
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+        shown.append(("wrote .ai-advisor/%s/%s%s" % (name, into, "" if src.is_file() else "/"), 0))
     cmds = s["cmd"] if s["cmd"] and isinstance(s["cmd"][0], list) else [s["cmd"]] if s["cmd"] else []
     for cmd in cmds:
         result = subprocess.run(cmd, cwd=work, input=s["stdin"], capture_output=True, text=True, timeout=600)

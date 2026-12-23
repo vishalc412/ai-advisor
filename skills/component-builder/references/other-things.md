@@ -1,40 +1,45 @@
-# Building something else
+# MCP server, script, prompt, hook
 
-Use the same interview and consequence checks. Only the questions and the last steps differ.
-
-## Prompt
-
-- Ask what changes between uses, and show each as a `{gap}`.
-- Write `src/PROMPT.md`. The builder saves it to `prompts/`.
-- If they keep adding steps or files to it, it wants to be a skill.
-
-## Hook
-
-A hook that **blocks** something is a lock, and has a builder: record it with [locks.md](locks.md), decide `--builds hook`, and build. It needs no source files.
-
-A hook that **does** something, such as formatting after each edit, is made by hand:
-
-1. Settle which event starts it, what it does, and what happens when it fails.
-2. Raise these in the consequence check: a slow hook delays every action, and it runs for the whole team. Agree how to switch it off.
-3. Open the current hook documentation for their coding agent, write the script and its settings, and try one case that should start it and one that should not.
-
-## MCP server
-
-First look for an official server or a command-line tool that already does it. Either costs less than building one.
-
-1. Settle which tasks it serves, which two to five tools those need, what each returns, who may use it, and where its secrets live.
-2. Raise these: every tool description takes up context, and a tool that writes can do damage without being asked twice. Suggest starting read-only.
-3. Hand the record to a dedicated MCP building skill if one is installed, such as `mcp-builder` from Anthropic. Otherwise use the official MCP SDK documentation.
+Same conversation, same `design.json`, same `make.py`. Only the source differs.
 
 ## Script
 
-1. Settle the inputs, the output, what happens on bad input, and whether it changes anything.
-2. Write it into the project where similar tools live, with a preview by default if it changes things, and a test.
+For what must come out the same every time. Write it under `src/files/`, at the path it gets in the project: `src/files/scripts/check-pr.mjs`. Put its test beside it, in the test tool of the project, and name the command that shows it works in `check`. The build moves the files into the project and leaves only a list of them, `src/FILES.txt`: from then on, change them where they are.
+
+- Same language and style as the scripts that are there; no new dependency.
+- Say what is wrong, where, and how to fix it. Exit code 1 on a problem.
+- A preview by default if it changes something.
+- Who runs it? Add the line to CI or to `package.json` yourself after the build, and say so in the hand-over. Read the CI file first: a check that compares with `main` needs the full history (`fetch-depth: 0`).
+
+## MCP server
+
+For live data or actions in another system. First look for an official server, or a command line the agent can already use: `psql` with a read-only account is often enough. Offer that as the smaller option, and say what the server adds: fixed questions instead of free SQL, and no password in the chat.
+
+1. Two to five tools, named after what people ask: `find_booking`, not `query`. Start with reading only.
+2. Copy `assets/mcp-server.py` (beside `SKILL.md`; Python, no dependencies) to `src/files/tools/<name>/server.py`, and replace its example tool. Use the project's own language and the official MCP SDK if the team already has one.
+3. The limits belong in the server, not in its description: a row limit, only the columns they need, parameters instead of pasted text, and a refusal when the address looks like production.
+4. Write `src/MCP.json`, which holds names of secrets and never a value:
+
+```json
+{"command": "python3", "args": ["tools/bookings/server.py"], "env": ["BOOKINGS_DB_URL"], "tools": ["find_booking"]}
+```
+
+For a server that already runs somewhere: `{"url": "https://…", "headers": {"Authorization": "Bearer ${DOCS_TOKEN}"}}`.
+
+`make.py` writes the connection for Claude Code, Copilot, Cursor, Gemini CLI and Codex, and keeps what was there. Copilot reads `.mcp.json` in VS Code and in its CLI; `.vscode/mcp.json` is the old way. Then `connect.py try <name> --call <tool> --with '{"id": "…"}'` starts the server and calls a tool. If you cannot reach their system, test against a small local copy and say so.
+
+Hand over: which variable each person sets, and that their coding agent asks once whether to trust the server.
+
+## Prompt
+
+Write `src/PROMPT.md`: the text, with each gap described in words, such as "the date I give you". It becomes a command that starts only by name, `/standup`, in every coding agent they use.
+
+## Hook
+
+One that **blocks** is a lock: only `design.json` with `never`, no source, see [locks.md](locks.md).
+
+One that **does** something, such as formatting after each edit, has no builder. Prefer a git hook or a CI step, which works for everyone and every tool: build that as a script. If it must be a hook of the coding agent, look up its current documentation, write the settings by hand after their yes, and try one case that should start it and one that should not.
 
 ## Nothing
 
-Tell the developer what you found, and what would change the answer. Save the record: if the need returns, the reasoning is there.
-
-## Before finishing any of these
-
-Record the choices, pass the final review, and finish with `record.py show`. For kinds without a builder, list in your message the files you made and how you tested them.
+Say what you found and what would change your mind. With `"build": "nothing"`, `make.py` keeps the reason for the day the question returns.
