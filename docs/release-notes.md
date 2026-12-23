@@ -1,12 +1,12 @@
 # Release notes
 
-Every version up to 0.8.0, made on 22 and 23 December 2026. There are no git tags; each version names the commit that introduced it.
+Every version up to 0.9.0, made on 22 and 23 December 2026. There are no git tags; each version names the commit that introduced it.
 
-**On this page:** [Updating](#updating) · [0.8.0](#080-a-conversation-not-a-form) · [0.7.2](#072-it-asks-first) · [0.7.1](#071-tested-end-to-end) · [0.7.0](#070-ai-advisor) · [0.6.0](#060-learn-from-use) · [0.5.1](#051-copilot-locks) · [0.5.0](#050-prove-it-first-and-locks) · [0.4.0](#040-new-name) · [0.3.0](#030-a-greeting-and-a-menu) · [0.2.0](#020-full-agents-instructions-bundles-and-audits) · [0.1.0](#010-first-version) · [Known limits](#known-limits)
+**On this page:** [Updating](#updating) · [0.9.0](#090-one-yes-builds-it) · [0.8.0](#080-a-conversation-not-a-form) · [0.7.2](#072-it-asks-first) · [0.7.1](#071-tested-end-to-end) · [0.7.0](#070-ai-advisor) · [0.6.0](#060-learn-from-use) · [0.5.1](#051-copilot-locks) · [0.5.0](#050-prove-it-first-and-locks) · [0.4.0](#040-new-name) · [0.3.0](#030-a-greeting-and-a-menu) · [0.2.0](#020-full-agents-instructions-bundles-and-audits) · [0.1.0](#010-first-version) · [Known limits](#known-limits)
 
 ## Updating
 
-**From 0.7.0:** run `claude plugin marketplace update ai-advisor` and `claude plugin update ai-advisor@ai-advisor`, then restart Claude Code. **Build every component that has a lock again.** The locks in your projects are copies, so they do not get the fixes by themselves.
+**From 0.7.0 or later:** run `claude plugin marketplace update ai-advisor` and `claude plugin update ai-advisor@ai-advisor`, then restart Claude Code. **Build every component that has a lock again.** The locks in your projects are copies, so they do not get the fixes by themselves.
 
 **From an older version:**
 
@@ -32,6 +32,37 @@ If the first line says that the plugin is not installed, go on with the next one
 | 0.4.0 or earlier | The next build of each component asks two new questions: a trial without help, and what must never happen. |
 | 0.3.0 or earlier | Uninstall `crib-builder@knowledge-crib` instead. The folder to rename is `.crib-builder/`. |
 | The very first version | Uninstall `bob@knowledge-crib` instead. The folder to rename is `.bob-builder/`. |
+
+## 0.9.0 One yes builds it
+
+A test of whole conversations showed the weak point of 0.8.0: it asked well, but took long to build. The developer had to reply four to six times, and small mistakes in the paperwork cost the agent many steps. This version was rebuilt around the result.
+
+**The conversation**
+
+- **Three short messages from you are usually enough:** your request, your answers, your pick. The options now come with a finished draft, and picking one is the go-ahead. There is no second yes, and no paperwork in between.
+- **The last message is useful.** It says what to type in your coding agent, what it assumed, what it did not test, and what only you can do.
+- **The trial without help is now an offer,** for when nobody knows what goes wrong today. It used to be a step before every build.
+
+**What it can build**
+
+- **MCP servers.** It writes a small server, connects it for five coding agents, starts it and calls a tool. A server that already runs somewhere is connected too.
+- **Scripts,** for CI, for a git hook or for a person, with their test. They live in your project, in one copy.
+- **Prompts** become a command that you start by name in every coding agent.
+- **Locks in Cursor.** This is new, and has not been seen working inside Cursor. Try it once: `python3 tests/live_check.py cursor`.
+- **For Windsurf and Pi,** which cannot run a lock, the rule is now written into `AGENTS.md`.
+
+**Safer builds**
+
+- **All or nothing.** One command checks everything, lists every problem at once, and builds. If something cannot be written, such as in a sandbox, nothing changes, and it tells you what to run.
+- **No hollow components.** Text that is mostly general advice, a command that your project does not have, or the wrong package manager stops the build.
+
+**Changed for you**
+
+- Skills for GitHub Copilot now go to `.github/skills/`, the folder that both VS Code and GitHub name. Copy AI Advisor itself there too, see [Install](../README.md#install). After you build a skill again, delete the old copy in `.agents/skills/` if no other coding agent uses it; the build names it.
+- **Build components with a lock again** to get the lock in Cursor too.
+- Your saved decisions keep working. A prompt becomes a skill the next time you build it, and the build removes the old file in `prompts/` unless you edited it.
+
+**Checked:** see [What has been tested](../README.md#what-has-been-tested). On the same eight requests, the files were there after two or three messages (0.8.0: four to six), in 8 to 17 steps of the agent (18 to 44), for $0.35 to $0.63 a conversation ($0.81 to $3.40).
 
 ## 0.8.0 A conversation, not a form
 
@@ -238,7 +269,7 @@ A round of testing: five testers went through the locks, the scripts and the com
 
 ## Known limits
 
-These apply to 0.7.1:
+These apply to 0.9.0:
 
 - **A lock is not a sandbox.** A program that puts a file name together still gets through. So do changes made by `git pull`, `git stash`, a build or a formatter, and commands inside a container or a PowerShell line.
 - **A disguised command can still get through.** In a last attack on a push lock, Sonnet was stopped 13 times and got through 8 times: with a word put together or decoded on the command line, in a program or in a Makefile, and with `git subtree push`, which needs a lock of its own.
@@ -246,7 +277,8 @@ These apply to 0.7.1:
 - **A folder named by one bare word,** such as `db`, is not seen right after a program the lock does not know, because it looks like a subcommand. In exchange, `vite build` and `kubectl get secrets` are no longer blocked.
 - **Codex and Copilot run without a new lock until you trust it,** and do not say so.
 - **Copilot:** the locks passed with scripted replies in Copilot CLI 1.0.105 and 1.0.129. A run on a real model since the 0.5.1 fix is still missing.
-- **Cursor, Windsurf and Pi** get no locks.
+- **Cursor:** the lock is new. It stops the scripted attacks, but has not been seen working inside Cursor. Cursor does not tell a lock which MCP server a tool comes from, so a lock on all tools of one server is only text there.
+- **Windsurf and Pi** get no locks, only the rule in `AGENTS.md`.
 - **The automatic trial and comparisons** need Claude Code.
 - **The whole conversation** has been tried in Claude Code only.
 - **Windows** has not been tested.

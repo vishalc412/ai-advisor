@@ -23,7 +23,7 @@ Lead with the three findings that cost them most, one line each, with the file a
 3. **What matters most?** Fewer mistakes, one file to maintain, or less to load.
 4. **What must stay?** Only if you would remove something the team may care about.
 
-Do not fix, plan or promise anything yet. If they say "just do it", take your suggested answers, show the plan once, and ask for one yes.
+Do not fix, plan or promise anything yet. If they say "just do it", take your suggested answers and show the plan once.
 
 | Reads `AGENTS.md` | Does not, or not certain |
 |---|---|
@@ -40,7 +40,7 @@ Tie each option to what they told you, not to the checker. For the pick, add wha
 
 Usually: **A** repair only what is wrong; **B** one shared file, short; **C** B, plus a skill for each procedure and a lock or CI check for what text cannot hold. Add "leave it" when little is wrong. Say which you would pick, and what you would **not** do.
 
-Under the table, show the size each agent reads before and after, and what moves or goes. A problem they named with no line, lock or check against it is a hole in the plan: say so.
+End with "Say B and I do it now." Under the table, show the size each agent reads before and after, and what moves or goes. A problem they named with no line, lock or check against it is a hole in the plan: say so.
 
 Text is a request. For damage that already happened twice, recommend something that holds it.
 
@@ -50,8 +50,8 @@ Use [consequences.md](consequences.md). If they keep something you would drop, s
 
 ## 5. Do it
 
-- **Instruction files**: show the new text, then edit in place after a yes. List every rule you removed and why, so nothing disappears unseen.
-- **A new skill, agent or lock**: open a record and go to step 3 of the main steps. Put its draft in the same message as the new text, so one yes covers both.
+- **Instruction files**: edit in place, right after their pick. The plan showed the new text, or its outline when it is long. In the hand-over, list every rule you removed and why, so nothing disappears unseen.
+- **A new skill, script, agent or lock** in the plan: build it in the same turn with [building.md](building.md). Its draft was part of the plan, so the same yes covers it.
 - **Built by AI Advisor**: change `.ai-advisor/<name>/src/` and build again.
 
 ## 6. Show that it works

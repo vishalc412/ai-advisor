@@ -27,7 +27,7 @@ Ask: "The trial went badly. What happened?" Offer three concrete failures from t
 - Where an assumption drives a step, write the step so that it checks the assumption first: "Confirm which library ends the connection, then…", not "Edit the server settings".
 - Leave out areas nobody can check yet. A smaller skill that is right beats a broad one that guesses.
 
-The builder writes the untested assumptions into the finished files, so whoever uses them knows what is not yet proven.
+The build writes the untested assumptions at the end of a skill or an agent, so whoever uses it knows what is not yet proven.
 
 ## 5. Make a practice target
 
@@ -35,10 +35,10 @@ Offer a tiny sample project that contains the situation, including one of the im
 
 ## 6. Plan the first trial
 
-Agree on this in the final review:
+Put this in the draft:
 
 - the smallest real target, and how to restore it
 - which assumption each part of the trial will test, riskiest first
 - what result would mean "stop and redesign"
 
-Afterwards, record what happened with `record.py result <name> <ID> confirmed|rejected --note "…"`. The builder then refuses to rebuild while any rule still depends on a rejected assumption, and names the exact lines to change.
+Afterwards, record what happened with `record.py result <name> <ID> confirmed|rejected --note "…"`. Change `src/` and run `build.py`: it refuses to rebuild while any rule still depends on a rejected assumption, and names the exact lines to change.

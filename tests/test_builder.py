@@ -162,8 +162,8 @@ class Build(Case):
             made = self.root / folder / "moving-to-tls"
             text = (made / "SKILL.md").read_text(encoding="utf-8")
             self.assertNotIn("<!--", text)
-            self.assertIn("references/unproven.md", text)
-            self.assertIn("A gateway ends the connection", (made / "references/unproven.md").read_text(encoding="utf-8"))
+            self.assertIn("A gateway ends the connection", text.split("## Not yet proven")[1])
+            self.assertEqual([p.name for p in made.rglob("*.md")], ["SKILL.md"])
             self.script("check.py", str(made))
 
     def test_trial_results_flow_back(self):
@@ -179,7 +179,7 @@ class Build(Case):
         self.rec("review", "--summary", "s", "--words", "yes")
         file.write_text(SKILL_SOURCE.replace("E2", "E3"), encoding="utf-8")
         text = self.build()
-        self.assertIn("removed .claude/skills/moving-to-tls/references/unproven.md", text)
+        self.assertNotIn("Not yet proven", self.read(".claude/skills/moving-to-tls/SKILL.md"))
         self.assertIn("GROUNDED", text)
 
     def test_confirmed_assumption_grounds_the_skill(self):
@@ -283,6 +283,8 @@ class Components(Case):
     def test_example_must_be_asked_for(self):
         self.rec("start", "--goal", "g")
         self.rec("evidence", "--type", "said", "--text", "t")
+        self.assertNotIn("no example", self.rec("gate", code=1))  # a lock or a script needs none, and nobody chose the kind yet
+        self.decide("what to build", "skill", "skill", "--builds", "skill")
         self.assertIn("no example: ask for a real one", self.rec("gate", code=1))
         self.rec("evidence", "--type", "example", "--text", "last month's move", "--source", "chat")
         self.assertNotIn("no example", self.rec("gate", code=1))
@@ -798,10 +800,12 @@ class Locks(Case):
     def test_every_host_that_can_hold_a_lock_does(self):
         self.write(".claude/settings.json", '{"model": "x", "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": []}]}}')
         out = self.locked(("change", "db/prod/**"), ("read", ".env"), ("run", "git push"), ("tool", "mcp__github__merge*"), hosts="all")
-        self.assertEqual(out.count("HELD, 1 GAP  Claude Code, Gemini CLI"), 3, out)
-        self.assertEqual(out.count("HELD, 1 GAP  GitHub Copilot"), 3, out)  # it has one more way in: typing into an open shell
-        self.assertEqual(out.count("HELD         Claude Code, GitHub Copilot, Gemini CLI"), 1, out)
-        self.assertIn("NOT LOCKED   Cursor", out)
+        for host in ("Claude Code", "GitHub Copilot", "Cursor", "Gemini CLI", "OpenAI Codex"):
+            self.assertEqual(len(re.findall(r"HELD, 1 GAP  .*%s" % host, out)), 3, out)  # the gap is a program that builds the name itself
+            self.assertEqual(len(re.findall(r"HELD         .*%s" % host, out)), 1, out)
+        self.assertEqual(out.count("NOT LOCKED   Windsurf / Devin Desktop, Pi"), 4, out)
+        self.assertIn("nobody has seen it work inside Cursor yet", out)
+        self.assertEqual(json.loads(self.read(".cursor/hooks.json"))["hooks"]["preToolUse"][0]["failClosed"], True)
         self.assertIn("Still possible: shell: a program that builds the name itself", out)
         mine = json.loads(self.read(".claude/settings.json"))
         self.assertEqual((mine["model"], len(mine["hooks"]["PreToolUse"])), ("x", 2))
@@ -1214,7 +1218,7 @@ class Wording(Case):
         self.source(SKILL_SOURCE + "- Fill cell `E1`. <!-- e3; D2 -->\n- Report only the top five risks. <!-- E1 -->\n")
         out = self.build(hosts="claude")
         self.assertNotIn("<!--", self.read(".claude/skills/moving-to-tls/SKILL.md"))
-        text = self.read(".claude/skills/moving-to-tls/references/unproven.md")
+        text = self.read(".claude/skills/moving-to-tls/SKILL.md").split("## Not yet proven")[1]
         self.assertIn("- The port is 8443\n", text)
         self.assertNotRegex(text, r"\b[EDL]\d")
         self.assertIn("tends to get filled", out)

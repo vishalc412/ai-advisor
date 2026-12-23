@@ -96,6 +96,21 @@ def audit_agent(path, text):
     return found + vague(body)
 
 
+def commands(root, path, text):
+    """Commands that cannot work here: a script nobody wrote, or another package manager than the project uses."""
+    found, known = [], scripts(root, path)
+    for number, line in enumerate(text.splitlines(), 1):
+        for name in NPM.findall(line) if known is not None and not ELSEWHERE.search(line) else ():
+            if name not in known:
+                found.append((FIX, "line %d runs the script %s, which is not in package.json" % (number, name)))
+    locks = {tool for name, tool in LOCKFILES.items() if (Path(root) / name).is_file()}
+    for number, line in enumerate(text.splitlines(), 1):
+        used = {a or b for a, b in MANAGER.findall(line)}
+        if len(locks) == 1 and used and not used & locks and not REFUSES.search(line):
+            found.append((FIX, "line %d says %s, but the project uses %s" % (number, "/".join(sorted(used)), *locks)))
+    return found
+
+
 def audit_instructions(root, path, text):
     found, lines = risks(text), len(text.splitlines())
     if lines > INSTRUCTION_LINES:
@@ -103,16 +118,7 @@ def audit_instructions(root, path, text):
                                "skills or path-scoped rules" % (lines, INSTRUCTION_LINES)))
     if KEY.search(text) and not found:
         found.append((RISK, "seems to contain a key or a password; every session loads it, and git keeps it"))
-    known = scripts(root, path)
-    for number, line in enumerate(text.splitlines(), 1):
-        for name in NPM.findall(line) if known is not None and not ELSEWHERE.search(line) else ():
-            if name not in known:
-                found.append((FIX, "line %d runs the script %s, which is not in package.json" % (number, name)))
-    locks = {tool for name, tool in LOCKFILES.items() if (root / name).is_file()}
-    for number, line in enumerate(text.splitlines(), 1):
-        used = {a or b for a, b in MANAGER.findall(line)}
-        if len(locks) == 1 and used and not used & locks and not REFUSES.search(line):
-            found.append((FIX, "line %d says %s, but the project uses %s" % (number, "/".join(sorted(used)), *locks)))
+    found += commands(root, path, text)
     for number, line in lines_outside_code(text):
         for target in PATH.findall(line):
             if not (root / target).exists() and not (path.parent / target).exists():

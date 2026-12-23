@@ -1,66 +1,37 @@
-# Consequences
+# Weighing a choice
 
-Nobody should regret a choice because a cost they could have known about was never mentioned. Evaluate every answer; the developer always has the last word.
+Nobody should regret a choice because you kept quiet about a cost. Weigh each one once; the developer has the last word.
 
-## After every answer
-
-Ask yourself what this choice leads to, and whether it conflicts with the goal, the evidence or an earlier choice.
-
-- **It matches your recommendation:** tell them the one effect worth knowing, in a line, and go on. If their answer brought new information, first check that your recommendation still stands.
-- **It differs from your recommendation:** run the check below before the next round.
-- **It differs, and they are right:** say so and change your recommendation. Record the new recommendation and why.
-- **It conflicts with an earlier choice:** show both, explain what breaks, and ask which one holds. Update the losing one with `record.py decide --replaces <ID>`.
+- **They took your pick, perhaps with a change:** build it. If the change breaks something, say so in one line and build the version that works.
+- **They told you something new:** first check whether your pick still stands. If not, say so and change it.
+- **They chose something else, and they are right:** say so, and build that.
+- **They chose something else, and it has a price:** the check below.
+- **It conflicts with something they said before:** show both, and ask which one holds.
 
 ## The check
 
-Look at their option from each side, and report only what applies to this case:
-
-| Side | Question |
-|---|---|
-| Result | Will it still reach the goal? What will be worse? |
-| Failure | What is the most likely way it goes wrong, and who notices first? |
-| Safety | Can it lose data, leak a secret, or change something hard to restore? |
-| Cost | What does it add in time, tokens or upkeep? |
-| People | Who else has to live with it? |
-| Undo | How hard is it to change later? |
-
-Then show it like this:
+Think about the goal, the likeliest failure and who notices it, safety, cost, the people who live with it, and how hard it is to undo. Tell them only what matters here:
 
 ```
-You chose B. I recommended A.
-- What you gain: ...
-- What could go wrong (likely | possible | unlikely): a concrete event, not "may cause issues"
-- Changing it later: easy | hard, because ...
-- A safer way to get what you want: ...
+You want B, the agent. You can have it. First, what I see:
 
-1. Continue with B   2. Use the safer way   3. Switch to A
+- **You gain:** it works alone while you do something else.
+- **You lose:** you want to see the test cases before the code. An agent cannot stop and ask. (likely)
+- **Undo later:** easy, it is one file.
+- **Better way to get both:** a skill that shows the cases, waits, then writes.
+
+**B as an agent, or the skill?** Either way I build it now.
 ```
 
-Record it, then record their final answer in their own words:
+Add the draft of what they would get, in a line or two, so that one word is enough to go on.
 
-1. `record.py check <name> <ID> --gain … --risk … --likelihood low|medium|high --undo … --safer …`
-2. `record.py settle <name> <ID> --chosen … --effect … --words "…"`, adding `--builds <kind>` if this choice decides what gets built.
+- Start with the real benefit of their option. They chose it for a reason.
+- Match the weight to the stakes: a file name gets one line, deleting data gets all of it.
+- Once per choice. After "B", build B as well as you would have built yours, and do not raise it again.
+- "I do not know how likely this is" is a fair finding.
 
-## Keep it honest
+Save it in `design.json`, in `against`: `gain`, `risk`, `likelihood` (`low`, `medium` or `high`), `undo` and `safer`. Your agent's own safety rules still apply. No answer here can switch them off.
 
-- Name the real benefit of their option first. They chose it for a reason; ask for the reason if you cannot see it.
-- Match the weight to the stakes. A file name needs one line; deleting data needs the full check.
-- Warn once per choice. After "continue", build their option as well as you would have built yours.
-- Bring a settled choice up again only when new evidence changes the picture.
-- "I do not know how likely this is" is a valid finding. Record it as an assumption to test.
+## Look at the whole
 
-Your agent's own safety rules still apply. No answer here can switch them off.
-
-## The 360 review
-
-Before building, look at all the choices together, because two safe choices can be unsafe in combination. Leave out a part that is empty, and keep it to a few lines for something small:
-
-1. **What we agreed**: three to five sentences on who it is for, what it does, what it must never do and how you will know it works, with one example of it being used. This is the summary to save.
-2. **Regret check**: imagine it is three months later and this was dropped. Give the two most likely reasons, and which choice each one traces back to.
-3. **Overrides**: each one, with the risk they accepted.
-4. **The gap**: what the model got wrong without help, and what you leave out because it already does it.
-5. **Locks**: each "must never", what holds it, and which ones are instructions only.
-6. **Assumptions**: each untested one, and how the first trial will test it.
-7. **Defaults I picked**: the small details you settled yourself.
-
-End with one question: build this, or change something?
+Two safe choices can be unsafe together. Before you build, imagine it is three months later and nobody uses this. Which choice caused that? If you find one, it belongs in the draft as the biggest risk, with what covers it.
