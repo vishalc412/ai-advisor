@@ -1,5 +1,7 @@
 """The Northwind demo must keep running end to end on the real scripts. Free: it starts no model runs."""
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -50,6 +52,24 @@ class Demo(unittest.TestCase):
         page = (DEMO / "walkthrough.html").read_text(encoding="utf-8")
         version = json.loads((REPO / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
         self.assertIn('"version": "%s"' % version, page)
+
+    def test_the_live_demo_hands_the_request_to_claude_code(self):
+        """With a stand-in for Claude Code, so it stays free. The project needs its own history, or the agent reads this repository's."""
+        copy, tools = Path(self.tmp.name) / "copy", Path(self.tmp.name) / "tools"
+        shutil.copytree(DEMO / "northwind-start", copy / "demo/northwind-start")
+        shutil.copy(DEMO / "live.py", copy / "demo/live.py")
+        tools.mkdir()
+        (tools / "claude").write_text('#!/bin/sh\npwd\nprintf "%s|" "$@"\n')
+        (tools / "claude").chmod(0o755)
+        done = subprocess.run([sys.executable, str(copy / "demo/live.py"), "Our agents must never push"], capture_output=True, text=True,
+                              env=dict(os.environ, PATH="%s%s%s" % (tools, os.pathsep, os.environ["PATH"])))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("|Our agents must never push|", done.stdout)
+        project = copy / "demo/.workspace/live/northwind"
+        self.assertTrue((project / "releases/2026-11.md").is_file())
+        if shutil.which("git"):
+            log = subprocess.run(["git", "log", "--format=%s"], cwd=project, capture_output=True, text=True).stdout
+            self.assertEqual(log.strip(), "NWF-200 Start of the demo project")
 
     def test_the_real_conversations_are_on_the_page(self):
         page = (DEMO / "walkthrough.html").read_text(encoding="utf-8")

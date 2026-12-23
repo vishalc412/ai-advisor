@@ -28,6 +28,8 @@ python3 demo/live.py                                # needs a signed-in Claude C
 python3 demo/live.py "Our agents must never push"
 ```
 
+Claude Code first asks whether you trust the folder; choose Yes. Then answer in your own words, and try answering against the recommendation.
+
 Four real conversations with Claude Sonnet are in `evidence/live/`, and on the page. Priya was played by a second model with a private brief.
 
 | Priya's first sentence | What the answers showed | What was built |

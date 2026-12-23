@@ -29,7 +29,12 @@ def main():
         shutil.rmtree(WORK)
     shutil.copytree(DEMO / "northwind-start", WORK)
     shutil.copy(WORK / "env.sample", WORK / ".env")
-    print("Northwind Freight, an invented project, is in %s\nTry: \"Every month someone spends an hour on our partner release notes. Can you make something for it?\"\n" % WORK)
+    if shutil.which("git"):  # its own history; otherwise the agent reads the commits of the repository around it
+        who = ["-c", "user.name=Northwind", "-c", "user.email=demo@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
+        for step in (["init", "-q"], ["add", "-A"], who + ["commit", "-qm", "NWF-200 Start of the demo project"]):
+            subprocess.run(["git"] + step, cwd=WORK, check=False)
+    print("Northwind Freight, an invented project, is in %s\nTry: \"Every month someone spends an hour on our partner release notes. Can you make something for it?\"\n"
+          "Claude Code first asks whether you trust this folder. Choose Yes.\n" % WORK)
     return subprocess.run([claude, "--plugin-dir", str(DEMO.parent)] + ([" ".join(request)] if request else []), cwd=WORK).returncode
 
 
