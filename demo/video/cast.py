@@ -25,6 +25,10 @@ def pump(sec):
             ev.append([round(time.time()-t0,3),base64.b64encode(d).decode()]); stream.feed(d); last=time.time()
 def text(): return '\n'.join(screen.display)
 def mark(k,**x): marks.append(dict(t=round(time.time()-t0,3),k=k,**x)); print(marks[-1]['t'],k,str(x)[:100],flush=True)
+def waiting(s):
+    """Whether the newest status line says that Claude Code still waits for a background agent."""
+    status=[l for l in s.split('\n') if l[:2] in ('✻ ','✳ ','✶ ','✽ ','✢ ')]
+    return bool(status) and 'Waiting for' in status[-1] and 'background' in status[-1]
 def settle(limit=900):  # building and testing can take minutes
     end=time.time()+limit; calm=0
     while time.time()<end:
@@ -38,7 +42,7 @@ def settle(limit=900):  # building and testing can take minutes
             pump(0.8); mark('question',screen=text()); pump(0.4); os.write(fd,b' '); pump(0.8); os.write(fd,b'\x1b[C'); pump(1.2); calm=0; continue
         if 'enter to select' in s or 'enter to confirm' in s or 'enter to submit' in s.lower():
             pump(0.8); mark('question',screen=text()); pump(0.4); os.write(fd,b'\r'); pump(1.2); calm=0; continue
-        calm=0 if 'esc to interrupt' in s or 'esc to cancel' in s or ('Trust' in s and not marks and time.time()-t0<30) else calm+1  # an open menu is not an answer
+        calm=0 if waiting(s) or 'esc to interrupt' in s or 'esc to cancel' in s or ('Trust' in s and not marks and time.time()-t0<30) else calm+1  # an open menu is not an answer
         if calm>=8 and ('done' in s or 'Worked' in s or ' for ' in s): return True
     return False
 pump(4); ok=settle(); mark('answer',ok=ok,screen=text())
