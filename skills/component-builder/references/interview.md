@@ -2,7 +2,18 @@
 
 Adapted from the `grilling` skill by Matt Pocock, MIT licence. The notice is in [grilling-LICENSE.txt](grilling-LICENSE.txt).
 
-Interview the developer until you share one understanding. Be persistent about gaps, and quick about the rest. Treat the design as a **tree**: every decision opens the decisions that hang off it.
+Step 2 settled what to build. Now settle how, and never ask again what they already told you.
+
+**One message is usually enough.** Fill in every detail yourself, and show:
+
+1. **Your draft design** in a few lines: what starts it, what it does, what it returns, what it must never do, and one example of it in use.
+2. **At most three open choices** that would change it, each with your suggestion.
+3. **The trial**, in one line: what it costs, and whether you would run it ([trial.md](trial.md)).
+4. **The biggest risk** of what they picked, and what covers it.
+
+End with: "Say yes and I build this, or tell me what to change." After a plain yes, record your suggestions as `assumption`, and build in the same turn. Ask another round only for a job that can do damage, or when an answer opens a new question.
+
+Be persistent about gaps, and quick about the rest. Treat the design as a **tree**: every decision opens the decisions that hang off it.
 
 ## Rounds
 
@@ -36,11 +47,8 @@ Let the gaps set the length, not a fixed number of questions. Before each round,
 | Limits | you know what it must never do (see [locks.md](locks.md)), and what needs a yes first |
 | Proof | you know how they will judge that it worked |
 
-- **All six are clear from the request and the project:** ask nothing more, and go to the summary.
-- **One or two are open:** one short round.
-- **A rough idea, or a job that can do damage:** as many rounds as it takes. Say roughly how much is left, such as "Two things are still open."
-
-Stop when all six are clear and no answer would change the design. A guess that you fill in yourself does not make one clear.
+- **You can fill in all six, or suggest an answer:** the one message above.
+- **A rough idea, or a job that can do damage:** more rounds. Say how much is left, such as "Two things are still open."
 
 ## Facts are yours, decisions are theirs
 

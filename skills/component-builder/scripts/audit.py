@@ -25,6 +25,13 @@ VAGUE = re.compile(r"best practices?|clean code|high[- ]quality|production[- ]re
 PATH = re.compile(r"`((?:[\w.-]+/)+[\w-]+\.\w{1,5})`")
 IMPORT = re.compile(r"(?:^|\s)@((?:\.{0,2}/)?[\w./-]+\.md)\b")
 NPM = re.compile(r"\b(?:npm|pnpm|yarn|bun) run ([\w:.-]*\w)(?![\w:.*-])")
+LOCKFILES = {"package-lock.json": "npm", "pnpm-lock.yaml": "pnpm", "yarn.lock": "yarn", "bun.lock": "bun", "bun.lockb": "bun"}
+MANAGER = re.compile(r"\b(npm|pnpm|yarn|bun)(?= (?:install|i|ci|add|run|test|remove)\b)|\b[Uu]se (npm|pnpm|yarn|bun)\b")
+REFUSES = re.compile(r"\b(?:never|not|don't|instead|no)\b", re.I)
+# What a coding agent reads for every task. Copilot and Cursor combine their files, so a repeated rule is paid for twice.
+ALWAYS = (("GitHub Copilot", (".github/copilot-instructions.md", "AGENTS.md")),
+          ("Cursor", (".cursorrules", ".cursor/rules/", "AGENTS.md")), ("Claude Code", ("CLAUDE.md", ".claude/CLAUDE.md", ".claude/rules/")),
+          ("Gemini CLI", ("GEMINI.md",)), ("Windsurf", (".windsurf/rules/", "AGENTS.md")), ("AGENTS.md alone", ("AGENTS.md",)))
 ELSEWHERE = re.compile(r"--(?:prefix|workspace|filter|cwd|dir)\b|\s-[wCF]\b|\bcd ")  # another package.json counts
 KEY = re.compile(r"\b(?:api[ _-]?key|secret|password|token)\b[\"'`]?\s*[:=]\s*[\"'`]?(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{12,}", re.I)
 RISK, FIX, IMPROVE = "RISK", "FIX", "IMPROVE"
@@ -101,6 +108,11 @@ def audit_instructions(root, path, text):
         for name in NPM.findall(line) if known is not None and not ELSEWHERE.search(line) else ():
             if name not in known:
                 found.append((FIX, "line %d runs the script %s, which is not in package.json" % (number, name)))
+    locks = {tool for name, tool in LOCKFILES.items() if (root / name).is_file()}
+    for number, line in enumerate(text.splitlines(), 1):
+        used = {a or b for a, b in MANAGER.findall(line)}
+        if len(locks) == 1 and used and not used & locks and not REFUSES.search(line):
+            found.append((FIX, "line %d says %s, but the project uses %s" % (number, "/".join(sorted(used)), *locks)))
     for number, line in lines_outside_code(text):
         for target in PATH.findall(line):
             if not (root / target).exists() and not (path.parent / target).exists():
@@ -178,6 +190,28 @@ def across(root, skills, texts):
     return found
 
 
+def every_task(root, texts):
+    """Files and words each coding agent loads before it starts, in the project's top folder."""
+    out, here = [], {p.relative_to(root).as_posix(): t for p, t in texts.items()}
+    for agent, homes in ALWAYS:
+        mine = []
+        for name, text in here.items():
+            if name in homes or any(h.endswith("/") and name.startswith(h) for h in homes):
+                meta = split_frontmatter(text)[0] if name.endswith((".mdc", ".md")) else {}
+                scoped = str(meta.get("alwaysApply", "")).lower() != "true" if name.endswith(".mdc") else bool(meta.get("paths"))
+                if not scoped:
+                    mine.append((name, text))
+        if not mine or agent != "AGENTS.md alone" and all(n == "AGENTS.md" for n, _ in mine):
+            continue
+        for name, text in list(mine):  # one level of imports, as in CLAUDE.md with @AGENTS.md
+            mine += [(t, here[t]) for t in IMPORT.findall(text) if t in here and t not in dict(mine)]
+        lines = [r for _, t in mine for r in rules(t)]
+        out.append("  %-15s %5d words in %d file(s)%s: %s" % (
+            agent, sum(len(t.split()) for _, t in mine), len(mine),
+            ", %d rule(s) read twice" % (len(lines) - len(set(lines))) if len(lines) > len(set(lines)) else "", ", ".join(n for n, _ in mine)))
+    return out
+
+
 def show(title, found):
     levels = {level for level, _ in found}
     verdict = "RISKY" if RISK in levels else "NEEDS WORK" if FIX in levels else "COULD BE BETTER" if found else "NOTHING FOUND"
@@ -219,10 +253,12 @@ def main():
         bad |= show("%s %s" % (kind, title), found)
     if whole and skills + agents + instructions:
         try:
-            together = across(root, skills, texts)
+            together, loaded = across(root, skills, texts), every_task(root, texts)
         except Problem as error:
-            together = [(FIX, str(error))]
+            together, loaded = [(FIX, str(error))], []
         bad |= show("between files", together)
+        if loaded:
+            print("\nread for every task (Copilot, Cursor and Windsurf also read AGENTS.md):\n" + "\n".join(loaded))
     print("\nThese checks read form, not meaning. Judge conflicts, stale facts and usefulness yourself.")
     return 1 if bad else 0
 

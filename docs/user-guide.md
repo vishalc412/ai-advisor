@@ -34,7 +34,7 @@ Or type the same thing inside Claude Code, one line at a time:
 /plugin install ai-advisor@ai-advisor
 ```
 
-Then restart Claude Code. To check it, run `claude plugin list` and look for `ai-advisor`, version 0.7.2, enabled.
+Then restart Claude Code. To check it, run `claude plugin list` and look for `ai-advisor`, version 0.8.0, enabled.
 
 ### Other coding agents
 
@@ -87,7 +87,7 @@ You can skip the menu and simply ask. If your coding agent answers without AI Ad
 
 It can also design other hooks, MCP servers and scripts with you. Those are made by hand, not generated.
 
-You do not have to know which one you need. Describe the job, and AI Advisor recommends one, names the runner-up, and says what would change its mind.
+You do not have to know which one you need. Describe the job, and AI Advisor shows the options side by side, says which one it would pick and what it would not build, and lets you choose.
 
 ### Which coding agents get what
 
@@ -102,11 +102,11 @@ You do not have to know which one you need. Describe the job, and AI Advisor rec
 
 ## How the conversation goes
 
-1. **It looks first.** It reads what you gave it, so it asks only what it cannot find out.
-2. **It recommends what to build.** You choose.
-3. **It interviews you,** at most four questions at a time. A clear request gets few questions or none. A rough idea gets more.
-4. **It tries the job without help.** It writes a few test cases and offers to run them on the plain model. What the model gets wrong is what AI Advisor builds. You can decline.
-5. **You agree on a summary.**
+1. **It looks, then asks.** It reads your project first, so it asks only what it cannot find out, at most four questions. Each has a suggested answer. "Your guesses are right" is a fine reply.
+2. **It shows the options.** A small table: what each does for you, what it costs, its own pick, and what it would not build. "Nothing" can be the pick.
+3. **It judges your choice.** If your pick does not fit what you said, it tells you why and offers a better way. You have the last word.
+4. **It drafts the design.** One message with the design, what is still open, and the biggest risk. It also offers a trial: a few test cases run on the plain model, so that it builds only what the model gets wrong. You can decline.
+5. **You say yes,** or tell it what to change.
 6. **It writes and builds the files,** then attacks every lock.
 7. **It offers a comparison,** with and without the component.
 8. **Later, it learns from use.**
@@ -202,7 +202,16 @@ If the same trouble is fixed in two components, AI Advisor offers to save one li
 
 ## Checking what you already have
 
-Ask "audit my skills and agents", or run the free check yourself from a copy of this repository:
+Say "audit our AGENTS.md" or "optimize our setup for Copilot and Cursor". AI Advisor then:
+
+1. checks the files against your project, and shows the three findings that cost you most
+2. asks what an agent last got wrong, who uses which editor, and what matters most to you
+3. offers two or three plans, from repairing what is wrong to one short shared file with skills and locks, and shows how much each coding agent reads before and after
+4. tells you if your choice leaves one of your problems unsolved
+5. shows the new text, and edits after your yes
+6. gives you one check to try in each editor
+
+To run only the free check, use a copy of this repository:
 
 ```
 python3 -I skills/component-builder/scripts/audit.py path/to/your/project
@@ -260,7 +269,7 @@ For example, 3 cases x 3 runs x 2 = 18 agent runs, plus short calls to judge the
 | `Operation not permitted` or `EPERM` during the install | The command ran inside a coding agent's sandbox. Run it in your own terminal. |
 | The plugin is not found | Run `claude plugin marketplace update ai-advisor`, then install again. |
 | It is installed, but nothing happens | Restart Claude Code, then call `/ai-advisor:component-builder`. |
-| Your agent does the job without AI Advisor | Update to 0.7.2 or later, which starts much more reliably in Claude Code. If it still happens, call it by name: `/ai-advisor:component-builder`. |
+| Your agent does the job without AI Advisor | Update to 0.8.0 or later, which starts much more reliably in Claude Code. If it still happens, call it by name: `/ai-advisor:component-builder`. |
 | Every tool call is blocked | `python3` is probably missing on this computer. A lock blocks when it cannot run. |
 | `Blocked: the lock … cannot read this command` | The command was too complicated to check. Ask the agent to write it more simply. |
 | A lock does nothing in Codex or Copilot | It is not trusted yet. See [Locks](#know-this-before-you-rely-on-one). |

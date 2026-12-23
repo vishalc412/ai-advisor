@@ -1,8 +1,8 @@
 # Release notes
 
-Every version up to 0.7.2, made on 22 and 23 December 2026. There are no git tags; each version names the commit that introduced it.
+Every version up to 0.8.0, made on 22 and 23 December 2026. There are no git tags; each version names the commit that introduced it.
 
-**On this page:** [Updating](#updating) · [0.7.2](#072-it-asks-first) · [0.7.1](#071-tested-end-to-end) · [0.7.0](#070-ai-advisor) · [0.6.0](#060-learn-from-use) · [0.5.1](#051-copilot-locks) · [0.5.0](#050-prove-it-first-and-locks) · [0.4.0](#040-new-name) · [0.3.0](#030-a-greeting-and-a-menu) · [0.2.0](#020-full-agents-instructions-bundles-and-audits) · [0.1.0](#010-first-version) · [Known limits](#known-limits)
+**On this page:** [Updating](#updating) · [0.8.0](#080-a-conversation-not-a-form) · [0.7.2](#072-it-asks-first) · [0.7.1](#071-tested-end-to-end) · [0.7.0](#070-ai-advisor) · [0.6.0](#060-learn-from-use) · [0.5.1](#051-copilot-locks) · [0.5.0](#050-prove-it-first-and-locks) · [0.4.0](#040-new-name) · [0.3.0](#030-a-greeting-and-a-menu) · [0.2.0](#020-full-agents-instructions-bundles-and-audits) · [0.1.0](#010-first-version) · [Known limits](#known-limits)
 
 ## Updating
 
@@ -32,6 +32,28 @@ If the first line says that the plugin is not installed, go on with the next one
 | 0.4.0 or earlier | The next build of each component asks two new questions: a trial without help, and what must never happen. |
 | 0.3.0 or earlier | Uninstall `crib-builder@knowledge-crib` instead. The folder to rename is `.crib-builder/`. |
 | The very first version | Uninstall `bob@knowledge-crib` instead. The folder to rename is `.bob-builder/`. |
+
+## 0.8.0 A conversation, not a form
+
+You say little, AI Advisor looks things up, and you decide together.
+
+**For something new**
+
+- **It asks before it recommends.** The first reply shows what it saw in your project and asks up to four questions, each with a suggested answer. Before, it recommended first and asked later.
+- **You choose from options.** A small table shows what each one does for you and what it costs. One of them is always "nothing" or something smaller. It also says what it would not build.
+- **It judges your choice.** If your pick does not fit what you told it, it says so and shows a better way. You have the last word.
+- **It gets to the result sooner.** One message holds the draft design, what is still open, the trial and the biggest risk. A yes builds it.
+
+**For an audit, or "optimize our setup"**
+
+- **It now has an interview.** It shows the three findings that cost you most, and asks what went wrong last, who uses which editor, and what matters most to you. Before, it only listed findings and asked which ones to fix.
+- **It offers plans, not a list of repairs,** and ties each plan to the problems you named. It says how much each coding agent reads before and after.
+- **It ends with a check for each editor you use,** so you can see that Copilot or Cursor follows the new text.
+
+**The free audit check finds more**
+
+- A line that says `npm` or `yarn` in a project that uses `pnpm`, or any other mismatch with the lock file.
+- How many words each coding agent reads for every task, and how many rules it reads twice because two files repeat them.
 
 ## 0.7.2: it asks first
 

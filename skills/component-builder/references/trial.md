@@ -10,11 +10,11 @@ Write the request the way they would type it today, without telling the model ho
 
 If a line in `.ai-advisor/STANDARDS.md` fits this job, add a case for it too. Write the rule only if that case fails, and record the line as `repo` evidence.
 
-Show them the checks, and ask: "If it passed all of these, would you be happy?" Fix the checks until the answer is yes.
+Show the checks in a line each with your draft design. Fix what they object to.
 
 ## 2. Offer the run
 
-`prove.py <name> --before` prints how many agent runs it takes. Say that number and what it is for, and wait for a yes. Then add `--yes`. Use the model they work with (`--model`), because a stronger one hides gaps.
+`prove.py <name> --before` prints how many agent runs it takes. Say that number and what it is for, as one line of the draft design, and wait for a yes. Suggest skipping it when they already told you what goes wrong, and running it when nobody knows. Then add `--yes`. Use the model they work with (`--model`), because a stronger one hides gaps.
 
 | They say | Do |
 |---|---|

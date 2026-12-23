@@ -1,6 +1,19 @@
 # Choosing what to build
 
-Recommend from the need, not from the word the developer used. Take the first row that fits, because rows run from cheapest to most costly to keep.
+## First reply: ask
+
+Two or three lines on what you understood and saw. Then ask only what the request and the project leave open, at most four, with a suggested answer to each:
+
+1. **What goes wrong or takes long today?** Ask for the last time it happened.
+2. **Do you want to steer it while it works, or get a result at the end?** It decides between a skill and an agent.
+3. **Who or what starts it, and how often?** A person, every change, a build server.
+4. **Which coding agents does the team use?** Name those you see.
+
+If they asked for an agent or a skill by name, ask what made them think of it. Problems you saw elsewhere in the project get one line in all.
+
+## Then match the need
+
+Go from the need, not from the word they used. Take the first row that fits, because rows run from cheapest to most costly to keep.
 
 | The need | Build | Kind |
 |---|---|---|
@@ -37,15 +50,25 @@ A skill that must never skip a check needs that check in a script. Instructions 
 
 Published tests found that many software skills gave no measurable gain, and that skills a model wrote from its own general knowledge did not help. So look for the thing the model cannot know: a team rule, a hard-won order of steps, a trap. If you find none, recommend `nothing` or a prompt and say why.
 
-This is a first guess. Step 4 tests it: the bare agent does the job first, and only what it gets wrong gets built ([trial.md](trial.md)). Tell the developer now that the answer may turn out smaller than what you recommend here, or nothing.
+Step 4 tests your pick: the bare agent does the job first, and only what it gets wrong gets built ([trial.md](trial.md)). Say so in one line.
 
-## How to present it
+## Show the options
+
+Two to four that could really work, one of them "nothing" or something smaller:
 
 ```
-I recommend: a skill
-Why: you need to approve each service before it changes, and an agent would work alone.
-Runner-up: an agent, which would keep the scan output out of your conversation.
-I would switch if: you want it to run unattended across many repositories.
+You said reviewers miss two things, and people should still review.
+
+| | What it does for you | What it costs |
+|---|---|---|
+| A. A check in CI (my pick) | catches both on every change, no AI | one script to keep |
+| B. A review agent | also finds other bugs | runs only when asked, can miss them |
+| C. Nothing new | - | both keep slipping through |
+
+I would not build a skill: nobody has to steer this.
+I would change my mind if you want comments on design too.
+
+Which one: A, B or C?
 ```
 
-If they choose something else, apply [consequences.md](consequences.md). `nothing` is a recommendation too: they can still say build it.
+Then weigh their pick with [consequences.md](consequences.md), also when it is yours. `nothing` can be your pick too; they can still say build it.

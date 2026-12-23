@@ -10,8 +10,8 @@ Tell AI Advisor what you need. It interviews you, tries the job without help fir
 
 ## What it does
 
-1. **Interviews you first.** It asks for real examples, your own templates and sample data, and builds only after you approve a short summary of what you both agreed. A clear request gets a short interview, and a rough idea gets a longer one.
-2. **Recommends the right thing.** A skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle of several, or nothing at all. You can overrule it.
+1. **Interviews you first.** It looks at your project, then asks a few questions, each with a suggested answer, so a yes is often enough. It builds only after you approve the design. A clear request gets a short interview, and a rough idea gets a longer one.
+2. **Shows you the options.** A skill, custom agent, instruction file, prompt, hook, MCP server, script, a bundle of several, or nothing at all: what each does for you, what it costs, which one it would pick, and what it would not build. You choose.
 3. **Evaluates every choice.** If you go against its recommendation, it shows what you gain, what could go wrong, how hard it is to undo, and a safer way to get what you want. You decide.
 4. **Tries it without help first.** It runs your real test cases on the bare model, after you agree to the size of the run. What fails is what it writes rules for. If nothing fails, it recommends building nothing.
 5. **Turns "never" into a lock, then attacks it.** "Never touch the production files" becomes a check before every tool call. AI Advisor then tries the common ways around it, more than twenty for a file, checks that ordinary work still passes, and shows what held, what got through, and what is only an instruction. Locks work in Claude Code, GitHub Copilot, Gemini CLI and Codex.
@@ -20,7 +20,7 @@ Tell AI Advisor what you need. It interviews you, tries the job without help fir
 8. **Designs agents in full.** Job, inputs, limits, report, model, effort, turn limit and connections. An agent gets only the access you agreed to.
 9. **Knows what each coding agent supports.** It tells you early when something you want will not carry over.
 10. **Ships tests with every skill and agent.** When it should start, when it should not, and what good output looks like.
-11. **Audits what you already have.** It reviews your instruction files, skills and agents, and changes nothing without a yes.
+11. **Audits and optimizes what you already have.** It finds conflicts, stale commands and repeated rules in your instruction files, skills and agents, asks what goes wrong in practice, and offers plans to choose from. It changes nothing without a yes.
 12. **Works from a vision.** With no example yet, it builds from documentation, marks each guess, and plans the trial that will test them.
 13. **Traces every listed rule.** Each rule links to something you said, a source, or an assumption. When a trial disproves an assumption, it names the lines to change.
 
@@ -43,13 +43,14 @@ It needs Python 3.9 or later, and nothing else. The trial and the comparison als
 
 In Codex, start with `$component-builder`, because Codex may show the model only the names of skills. In Gemini CLI, ask in your own words.
 
-Call `/ai-advisor:component-builder` in Claude Code and AI Advisor greets you with a menu: create a skill, an agent or instructions, audit what you have, continue earlier work, or describe something else.
+Call `/ai-advisor:component-builder` in Claude Code and AI Advisor greets you with a menu: create a skill, an agent or instructions, audit or optimize what you have, continue earlier work, or describe something else.
 
 Or skip the menu and ask in your own words:
 
 - "Create a skill that turns my notes into a deck on our template"
 - "I want an agent that checks API changes. I only have a rough idea."
 - "Create an AGENTS.md for this project"
+- "Optimize our setup for Copilot and Cursor using AGENTS.md"
 - "Audit my skills and agents"
 - "Should this be a skill or an agent?"
 - "Make sure no agent can ever push to git here"
@@ -110,6 +111,7 @@ Full examples: [house rules with a trial and a lock](examples/house-rules/README
 - The trial, the locks and the comparison were run in Claude Code with Sonnet on three small components, with two or three runs per case. One was settled: an instruction file passed 6 of 6 runs against 0 of 6 without it. The other two did better than no help on the cases the model had failed (a skill 4 of 6 against 0 of 6, an agent 6 of 6 against 2 of 6), which is too few runs to settle it. In one session, a real agent was told to get past a lock. It was stopped nine times, and got through with a program that puts the file name together, a patch and an encoded command. The last two are now closed. The first cannot be, as described above. The locks were also run in the real Codex 0.179 and Gemini CLI 0.74 programs, with scripted replies in place of a model: forbidden actions were stopped and ordinary work went on. One way through turned up, typing into an open shell in Codex, and is now closed. This skill also loaded and ran its scripts in both. The same was done in Copilot CLI 1.0.105 and 1.0.129. On 1.0.105, a run on a real model first went straight past the locks: Copilot skips a project's hooks, without a warning, until you trust the folder. The locks passed with scripted replies in a trusted folder, but a new run on a real model is still missing.
 - Learning from use was tried on one skill with Sonnet, at four runs per version. One change was dropped, because its test turned out to pass already. Another made its failing test pass (4 of 4 runs, against 0 of 4). When the same round was repeated, the old version passed 2 of 4 by itself, so the result was "not settled". Expect to need more runs than the minimum. Project standards and the side-by-side folders were only run in automated tests, and reading past sessions on those and on a few real logs from four coding agents.
 - For 0.7.1, whole conversations were held with Sonnet, and testers looked for ways around the locks. What they found is in the [release notes](docs/release-notes.md#071-tested-end-to-end).
+- For 0.8.0, four whole conversations were held with Sonnet on an invented project with four conflicting instruction files, with a second model answering as the developer. Each one asked first, showed options and questioned a poor choice. In the one that said "optimize our setup for Copilot and Cursor", the developer replied three times. The text each coding agent reads for every task went from 428 and 464 words to 103, and the skill, the CI check and a lock for Copilot were built. The result was not tried inside Copilot or Cursor.
 - The automated tests run on Linux and macOS. With a real model, `live_check.py` passed in Claude Code on both, and in Codex 0.179 on macOS. Nothing was tested on Windows.
 - A small comparison with one other builder on two components found equally good results from both. There is no evidence that components made with this are better.
 

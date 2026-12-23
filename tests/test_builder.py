@@ -1250,6 +1250,31 @@ class Audit(Case):
             self.assertIn(wanted, out)
         self.assertNotIn("node_modules", out)
 
+    def test_the_wrong_package_manager(self):
+        self.write("pnpm-lock.yaml", "lockfileVersion: 9\n")
+        self.write(".cursorrules", "- Use yarn\n")
+        self.write("AGENTS.md", "Install: `npm install`\n- Use pnpm, never npm install\n- Test: `pnpm test`\n- Publish with npm publish\n")
+        out = self.audit(code=1)
+        self.assertIn("line 1 says npm, but the project uses pnpm", out)
+        self.assertIn("line 1 says yarn, but the project uses pnpm", out)
+        self.assertEqual(out.count("but the project uses"), 2)
+        self.write("yarn.lock", "")  # two lock files: nobody can tell which one is right
+        self.assertNotIn("but the project uses", self.audit())
+
+    def test_what_each_coding_agent_reads(self):
+        rule = "- Every error goes through the problem helper\n"
+        self.write("AGENTS.md", rule)
+        self.write("CLAUDE.md", "@AGENTS.md\n")
+        self.write(".github/copilot-instructions.md", rule)
+        self.write(".github/instructions/api.instructions.md", "---\napplyTo: src/**\n---\nmany more words here\n")
+        self.write(".cursor/rules/on.mdc", "---\nalwaysApply: true\n---\n" + rule)
+        self.write(".cursor/rules/api.mdc", "---\nglobs: src/**\nalwaysApply: false\n---\nmany more words here\n")
+        out = " ".join(self.audit().split())
+        self.assertIn("GitHub Copilot 16 words in 2 file(s), 1 rule(s) read twice: .github/copilot-instructions.md, AGENTS.md", out)
+        self.assertIn("rule(s) read twice: .cursor/rules/on.mdc, AGENTS.md", out)
+        self.assertIn("Claude Code 9 words in 2 file(s): CLAUDE.md, AGENTS.md", out)
+        self.assertNotIn("api.mdc,", out)
+
     def test_what_we_build_passes(self):
         self.ready("agent")
         self.source(AGENT % "access: read\nmax-turns: 20", "AGENT.md")
