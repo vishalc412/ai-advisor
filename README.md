@@ -140,7 +140,7 @@ Full examples: [house rules with a trial and a lock](examples/house-rules/README
 
 ## What has been tested
 
-**Whole conversations.** For 0.9.0, twelve were held in Claude Code with Sonnet, on an invented project, with a second model answering as the developer. Each one ended with files in the project: a skill, agents, an MCP server, locks, checks in CI, a commit check and a cleaned-up `AGENTS.md`. The files came after two to four messages from the developer. Four were held again after the last fixes: three messages each, $0.49 to $0.73. Version 0.8.0 needed four to six on the eight requests that were tried with both.
+**Whole conversations.** For 0.9, twelve were held in Claude Code with Sonnet, on an invented project, with a second model answering as the developer. Each one ended with files in the project: a skill, agents, an MCP server, locks, checks in CI, a commit check and a cleaned-up `AGENTS.md`. The files came after two to four messages from the developer. Four were held again after the last fixes: three messages each, $0.49 to $0.73. Version 0.8.0 needed four to six on the eight requests that were tried with both.
 
 **Do the components help?** Four of them were then used in fresh sessions, on five tasks, three runs with and three without:
 

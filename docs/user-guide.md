@@ -1,6 +1,6 @@
 # User guide
 
-For anyone who wants a skill, an agent, an instruction file or a lock for their coding agent. It covers version 0.9.0.
+For anyone who wants a skill, an agent, an instruction file or a lock for their coding agent. It covers version 0.9.1.
 
 - [Install](#install)
 - [Your first component](#your-first-component)
@@ -34,7 +34,7 @@ Or type the same thing inside Claude Code, one line at a time:
 /plugin install ai-advisor@ai-advisor
 ```
 
-Then restart Claude Code. To check it, run `claude plugin list` and look for `ai-advisor`, version 0.9.0, enabled.
+Then restart Claude Code. To check it, run `claude plugin list` and look for `ai-advisor`, version 0.9.1, enabled.
 
 ### Other coding agents
 
