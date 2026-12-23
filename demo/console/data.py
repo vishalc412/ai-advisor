@@ -68,5 +68,6 @@ def page_data(transcript, workspace):
         res.update(command=command, note=note or ("Recorded from the real lock." if res["code"] >= 0 else ""))
         locks.append(res)
     version = json.loads((DEMO.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+    live = [json.loads((DEMO / "evidence" / "live" / (n + ".json")).read_text(encoding="utf-8")) for n in ("same-a", "same-b", "other", "nothing")]
     return {"made": transcript["made"], "phases": transcript["phases"], "figures": figures(transcript),
-            "locks": locks, "version": version}
+            "locks": locks, "version": version, "live": live}

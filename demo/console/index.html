@@ -65,6 +65,12 @@ table{border-collapse:collapse;width:100%}
 th,td{text-align:left;padding:9px 10px 9px 0;border-bottom:1px solid var(--rule);vertical-align:top}
 th{font-weight:500;color:var(--soft);font-size:14px}
 .scroll{overflow-x:auto}
+.talks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px;margin-top:16px;align-items:start}
+.talk{border-top:4px solid var(--ink);padding-top:10px;min-width:0}
+.talk .built{font-size:20px;font-weight:700;margin:6px 0 2px}
+.talk summary{cursor:pointer;padding:10px 0;min-height:44px}
+.talk .turn{border-left:4px solid var(--rule);padding-left:12px;margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.talk .turn.dev{border-color:var(--brick)}
 footer{color:var(--soft);font-size:14px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
@@ -98,12 +104,19 @@ footer{color:var(--soft);font-size:14px}
 </div></section>
 
 <section class="band" style="background:var(--panel)"><div class="wrap">
+  <h2>AI Advisor itself has no script</h2>
+  <p>The six scenes above replay fixed answers, so that the demo is free and always the same. The real tool asks, listens and decides each time. These are four real conversations with Claude Sonnet. The first two start with <b>the same sentence</b> and end with different things, because the answers were different.</p>
+  <div class="talks" id="talks"></div>
+  <p class="note" style="margin-top:12px">Priya was played by a second model that had only a private brief, so nobody wrote her lines or AI Advisor's. Recorded on 23 December 2026. To try your own request, run <code>python3 demo/live.py</code>; it needs a signed-in Claude Code.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
   <h2>What the run came to</h2>
   <div class="figs" id="figs"></div>
   <p class="note" style="margin-top:12px">Trial and comparison runs were fresh model sessions graded by hand against the shipped test cases; the verdicts use AI Advisor's own statistics. A verdict holds for these cases and this model only.</p>
 </div></section>
 
-<section class="band"><div class="wrap lock">
+<section class="band" style="background:var(--panel)"><div class="wrap lock">
   <div>
     <h2>Try to get past the lock</h2>
     <p>The lock is a small Python file that the coding agent runs before every tool call. Pick a command, or type your own, and see what the house-rules lock says.</p>
@@ -121,7 +134,7 @@ footer{color:var(--soft);font-size:14px}
   </div>
 </div></section>
 
-<section class="band" style="background:var(--panel)"><div class="wrap">
+<section class="band"><div class="wrap">
   <h2>What each coding agent got</h2>
   <div class="scroll"><table class="stack">
     <thead><tr><th>Coding agent</th><th>Skill</th><th>Agent</th><th>Instructions</th><th>Locks</th></tr></thead>
@@ -215,6 +228,11 @@ function figs(){
   $("figs").innerHTML = data.figures.map(f =>
     '<div class="fig"><span class="tag' + (f.grey ? " grey" : "") + '">' + esc(f.tag) + "</span><strong>" + esc(f.big) + "</strong>" + esc(f.text) + "</div>").join("");
 }
+function talks(){
+  $("talks").innerHTML = data.live.map(t => '<div class="talk"><p>“' + esc(t.request) + '”</p><p class="note">What Priya answered: ' + esc(t.said) + '</p><p class="built">Built: ' +
+    esc(t.built) + '</p><details><summary>Read the conversation (' + t.turns.length + ' turns)</summary>' + t.turns.map(x => '<div class="turn dev"><b>Priya</b>\n' + esc(x.developer) +
+    '</div><div class="turn"><b>AI Advisor</b>\n' + esc(x.ai_advisor.replace(/\*\*/g, "")) + "</div>").join("") + (t.cut ? '<p class="note">' + t.cut + " later turns, about the December draft, are left out.</p>" : "") + "</details></div>").join("");
+}
 function chips(){
   $("chips").innerHTML = data.locks.map((l, i) => '<button class="chip" type="button" data-i="' + i + '">' + esc(l.command) + "</button>").join("");
 }
@@ -255,7 +273,7 @@ async function boot(){
   const m = /^#scene-(\d)$/.exec(location.hash);
   if (m && data.phases[+m[1]]) scene = +m[1];
   $("version").textContent = data.version;
-  figs(); chips(); draw();
+  figs(); talks(); chips(); draw();
   if (window.DEMO_VIDEO){ $("vid").hidden = false; $("vidplayer").src = window.DEMO_VIDEO; }
   if (!live && !m){ shown = 0; }
 }

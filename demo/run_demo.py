@@ -265,7 +265,8 @@ step("What Codex gets: its own TOML format, with a read-only sandbox.", show_fil
 phase(4, "Proof: with and without",
       "Priya: \"Does it actually help, or did we just add files?\" AI Advisor compares, on the same cases.")
 step("The paid comparison prints its size and waits for a yes. Here it stops, because the automatic runner "
-     "needs a signed-in Claude Code; the comparison below was run by hand.",
+     "needs a signed-in Claude Code. The comparison below was run by hand; the runner later gave the same result for the "
+     "skill, 4 of 4 against 0 of 4 (demo/evidence/automatic.txt).",
      script("prove.py", "release-notes"))
 step("The hand comparison and its verdict, from AI Advisor's own statistics. The two checks that pass "
      "without the skill have no rule in it, so there is nothing to trim.", [

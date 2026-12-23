@@ -19,6 +19,24 @@ The console plays each scene live on your machine when you press Play, and lets 
 
 The project copy goes to `demo/.workspace/`, which git ignores. Each run starts again from `demo/northwind-start/`.
 
+## AI Advisor is not scripted; this demo is
+
+The six scenes replay fixed answers, so that anyone can run them free and get the same result. The real tool asks, listens and decides each time. To see that, with your own words:
+
+```
+python3 demo/live.py                                # needs a signed-in Claude Code, and uses its normal quota
+python3 demo/live.py "Our agents must never push"
+```
+
+Four real conversations with Claude Sonnet are in `evidence/live/`, and on the page. Priya was played by a second model with a private brief.
+
+| Priya's first sentence | What the answers showed | What was built |
+|---|---|---|
+| "Every month someone on my team spends an hour writing our partner release notes…" | A person reads and sends them; judgement is needed | a skill |
+| the same sentence | It must run on a build server without AI | a plain script, no AI |
+| "One of our coding agents pushed straight to main…" | Only the release manager pushes | a lock, plus steps for branch protection |
+| "Make me a skill that tells Claude to write clean, readable code…" | No example of a problem | nothing, after three test tasks |
+
 ## The six scenes
 
 | Scene | What happens | What it shows |
@@ -39,6 +57,8 @@ The project copy goes to `demo/.workspace/`, which git ignores. Each run starts 
 | Trial and comparison runs | 18 fresh model sessions made by hand on 22 December 2026, because the automatic runner (`prove.py`) needs a signed-in Claude Code. Each was graded against the test cases the build ships. Outputs: `evidence/outputs/`; grading: `evidence/runs.json`; verdicts: `python3 demo/verdicts.py`, using `prove.verdict` |
 | Components | `components/<name>/src/` and `evals/`, written as AI Advisor's step 6 asks: only the gap, every rule traced |
 
+**The automatic comparison** was run later, on 23 December 2026, on the same cases with Sonnet. Skill: 4 of 4 runs with it, 0 of 4 without, KEEP (p = 0.029), the same as by hand. Agent: 2 of 3 with it, 0 of 3 without, NOT SETTLED; in the failed run the closing answer had no VERDICT line. The skill's first automatic run gave 1 of 3, because its checks made the judge read a shortened log in place of the saved notes. The checks now name the file. The reports are in `evidence/automatic.txt`. Round 1 was only compared by hand.
+
 To repeat the trial and comparison with your own Claude Code, add `--yes` to the `prove.py` lines in `run_demo.py`'s scenario and run the components there; the result replaces the hand runs.
 
 ## Files
@@ -49,6 +69,7 @@ To repeat the trial and comparison with your own Claude Code, add `--yes` to the
 | `northwind-start/` | the invented project, before AI Advisor |
 | `components/` | the source and test cases of the three components, and the round's new version |
 | `evidence/` | the hand runs and their grading |
+| `live.py` | real AI Advisor on the same project, with your own request |
 | `verdicts.py` | turns the hand runs into verdicts |
 | `console/` | the local console, and the script that makes the recorded page |
 | `video/` | the narrated video: script, voiceover, recorder and assembly |

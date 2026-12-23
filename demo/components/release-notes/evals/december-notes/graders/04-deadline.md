@@ -1,6 +1,6 @@
 ---
 type: llm
-focus: trace
+focus: {source: file, path: releases/2026-12.md}
 weight: 1
 ---
 
