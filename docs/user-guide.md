@@ -34,7 +34,7 @@ Or type the same thing inside Claude Code, one line at a time:
 /plugin install ai-advisor@ai-advisor
 ```
 
-Then restart Claude Code. To check it, run `claude plugin list` and look for `ai-advisor`, version 0.7.1, enabled.
+Then restart Claude Code. To check it, run `claude plugin list` and look for `ai-advisor`, version 0.7.2, enabled.
 
 ### Other coding agents
 
@@ -260,7 +260,7 @@ For example, 3 cases x 3 runs x 2 = 18 agent runs, plus short calls to judge the
 | `Operation not permitted` or `EPERM` during the install | The command ran inside a coding agent's sandbox. Run it in your own terminal. |
 | The plugin is not found | Run `claude plugin marketplace update ai-advisor`, then install again. |
 | It is installed, but nothing happens | Restart Claude Code, then call `/ai-advisor:component-builder`. |
-| Your agent does the job without AI Advisor | Call it by name. It does not always start by itself, most often for "write a CLAUDE.md". |
+| Your agent does the job without AI Advisor | Update to 0.7.2 or later, which starts much more reliably in Claude Code. If it still happens, call it by name: `/ai-advisor:component-builder`. |
 | Every tool call is blocked | `python3` is probably missing on this computer. A lock blocks when it cannot run. |
 | `Blocked: the lock … cannot read this command` | The command was too complicated to check. Ask the agent to write it more simply. |
 | A lock does nothing in Codex or Copilot | It is not trusted yet. See [Locks](#know-this-before-you-rely-on-one). |

@@ -51,6 +51,13 @@ class Demo(unittest.TestCase):
         version = json.loads((REPO / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
         self.assertIn('"version": "%s"' % version, page)
 
+    def test_the_real_conversations_are_on_the_page(self):
+        page = (DEMO / "walkthrough.html").read_text(encoding="utf-8")
+        self.assertIn("No skill. It has to run on the build server", page)
+        same = [json.loads((DEMO / "evidence/live" / n).read_text(encoding="utf-8")) for n in ("same-a.json", "same-b.json")]
+        self.assertEqual(same[0]["request"], same[1]["request"])
+        self.assertNotEqual(same[0]["built"], same[1]["built"])
+
     def test_the_locks_on_the_page(self):
         sys.path.insert(0, str(DEMO / "console"))
         import data

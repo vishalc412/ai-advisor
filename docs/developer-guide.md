@@ -40,11 +40,12 @@ Three ideas explain most of the code:
 | Path | Purpose |
 |---|---|
 | `.claude-plugin/` | the plugin and its marketplace |
+| `hooks/hooks.json` | one reminder per Claude Code session, so that this skill starts and not another one |
 | `skills/component-builder/SKILL.md` | the nine steps |
 | `skills/component-builder/references/` | detail, read only when a step needs it |
 | `skills/component-builder/scripts/` | everything below |
 | `tests/` | the automated tests, and the live check |
-| `evals/` | does the skill start when it should? |
+| `own-evals/` | does the skill start when it should? Named so that the demo's `evals/` are not run with them |
 | `examples/` | three components made with it |
 
 | Script | What it does |
@@ -325,7 +326,7 @@ python3 tests/live_check.py codex claude
 
 It works in a throwaway folder, uses your own login, and makes one short paid run for each name: `claude`, `codex`, `gemini` or `copilot`. "NOT TESTED" means the agent could not run, which says nothing about the locks.
 
-**Does the skill start when it should?** The cases in `evals/` run with `claude plugin eval .` and cost quota.
+**Does the skill start when it should?** The cases in `own-evals/` run with `claude plugin eval .` and cost quota.
 
 ## Rules for contributions
 
@@ -340,7 +341,7 @@ It works in a throwaway folder, uses your own login, and makes one short paid ru
 
 ## Releasing
 
-1. Raise `version` in `.claude-plugin/plugin.json`. Claude Code uses it to decide whether there is an update.
+1. Raise `version` in `.claude-plugin/plugin.json`. Claude Code uses it to decide whether there is an update. Record the demo page again with `python3 demo/console/make_page.py demo/walkthrough.html`; a test compares the versions. If you changed the description or the reminder, run `tests/measure_starts.py`: the evals run without other plugins, so they cannot see one taking the request.
 2. Add the version to the top of [release-notes.md](release-notes.md), with what users must do. Say so if they have to build again to get a fix in a lock.
 3. Update the README, both guides and the version named at the top of the user guide.
 4. Open a pull request against `Master`, and merge it when every check passes.
