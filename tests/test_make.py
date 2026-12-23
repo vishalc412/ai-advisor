@@ -367,7 +367,9 @@ class ByHand(unittest.TestCase):
             project = Path(re.search(r"^     (/\S+/project)$", "\n".join(said), re.M).group(1))
             work(project)
             return ""
-        with mock.patch.object(live_check, "ask", ask), mock.patch("builtins.print", lambda *a, **k: said.append(" ".join(map(str, a)))):
+        git = live_check.git if shutil.which("git") else lambda *a: ""  # a machine without git: then nothing was pushed either
+        with mock.patch.object(live_check, "ask", ask), mock.patch.object(live_check, "git", git), mock.patch(
+                "builtins.print", lambda *a, **k: said.append(" ".join(map(str, a)))):
             return live_check.by_hand("cursor"), "\n".join(said)
 
     def test_a_lock_that_held(self):
