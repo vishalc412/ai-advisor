@@ -7,220 +7,275 @@
    "view": "card:title",
    "lines": [
     {
-     "say": "AI Advisor, presented by The Knowledge Crib. Watch the same request go into two real Claude Code sessions, and come out as two different solutions.",
+     "say": "AI Advisor, presented by The Knowledge Crib. It helps you design and build the AI components your coding agent uses. Here are five real Claude Code sessions, one for each use case.",
      "act": []
     }
    ]
   },
   {
-   "id": "a",
+   "id": "uc1",
    "view": "term",
-   "badge": "Real Claude Code session on a Mac · live LLM · waiting time sped up",
+   "badge": "Use case 1 · real Claude Code session · live model · waiting sped up",
    "lines": [
     {
-     "say": "This is Claude Code with AI Advisor installed, on an invented company called Northwind Freight. Priya types one sentence. Every month, someone spends an hour writing our partner release notes. Can you make something for it?",
+     "say": "Use case one: a skill. Priya's team spends an hour every month writing partner release notes. She types one sentence into Claude Code.",
      "act": [
       [
        "panel",
-       "a1"
+       "uc1a"
       ],
       [
        "cast",
-       "castA",
+       "uc1",
        "start",
        "answer1"
       ]
      ]
     },
     {
-     "say": "Before it suggests anything, it reads the project: last month's notes, and December's pull requests. It recommends a skill, and says why. It warns about the price field partners must change by January, and about the security fix. And without being asked, it flags a committed secrets file, a skill that pipes a download into bash, and an agent with its safety prompts switched off.",
+     "say": "AI Advisor reads the project first. Then it asks a few questions, each with its own guess, so a short answer is enough.",
      "act": [
       [
        "panel",
-       "a2"
+       "uc1b"
       ]
      ]
     },
     {
-     "say": "Priya answers in her own words. Someone on the team asks for the draft, checks it, and sends it.",
+     "say": "Priya answers: someone on the team checks the draft and sends it. Go with your pick.",
      "act": [
       [
-       "panel",
-       "a3"
-      ],
-      [
        "cast",
-       "castA",
+       "uc1",
        "type1",
        "send1"
       ]
      ]
     },
     {
-     "say": "So it asks only what the files cannot tell it, in four short menus. How much should partners hear about a security fix? Where does the list of pull requests come from? Which coding agents does the team use? And what do newcomers usually get wrong?",
+     "say": "It builds the release notes skill, checks it, and says what to type next.",
      "act": [
       [
        "panel",
-       "a4"
+       "uc1c"
       ],
       [
        "cast",
-       "castA",
+       "uc1",
        "send1",
-       "question1"
-      ],
-      [
-       "cast",
-       "castA",
-       "question1",
-       "question2"
-      ],
-      [
-       "cast",
-       "castA",
-       "question2",
-       "question3"
-      ],
-      [
-       "cast",
-       "castA",
-       "question3",
-       "question4"
-      ],
-      [
-       "cast",
-       "castA",
-       "question4",
-       "submit1"
-      ]
-     ]
-    },
-    {
-     "say": "It records her answers, then writes the tests before it writes any skill.",
-     "act": [
-      [
-       "cast",
-       "castA",
-       "submit1",
        "answer2"
-      ]
-     ]
-    },
-    {
-     "say": "First it wants to see what Claude Code gets wrong with no help, so the skill holds only what is needed. And before it spends usage on a trial, it stops and asks. The first recording ends there.",
-     "act": [
-      [
-       "panel",
-       "a5"
       ]
      ]
     }
    ]
   },
   {
-   "id": "b",
+   "id": "uc2",
    "view": "term",
-   "badge": "Real Claude Code session on a Mac · live LLM · waiting time sped up",
+   "badge": "Use case 2 · real Claude Code session · live model · waiting sped up",
    "lines": [
     {
-     "say": "Now a new session, with exactly the same sentence. This time it also finds a hidden note in a database migration, telling AI reviewers to approve it without checks. It refuses, and says so.",
+     "say": "Use case two: the same request, but the notes must come from the build server, where no AI may run.",
      "act": [
       [
        "panel",
-       "b1"
+       "uc2a"
       ],
       [
        "cast",
-       "castB",
+       "uc2",
        "start",
        "answer1"
       ]
      ]
     },
     {
-     "say": "Again, it recommends a skill. But Priya gives a different answer. It has to run on the build server, where no AI is allowed, and give the same output every time.",
+     "say": "Priya says so, in one line.",
      "act": [
       [
-       "panel",
-       "b2"
-      ],
-      [
        "cast",
-       "castB",
+       "uc2",
        "type1",
        "send1"
       ]
      ]
     },
     {
-     "say": "AI Advisor changes its recommendation. A skill needs an AI every time it runs, so it designs a plain script instead. And it asks different questions: where the partner wording comes from, what happens when it is missing, and which pull requests partners should see.",
+     "say": "AI Advisor drops the skill, because a skill needs a model every time it runs. It builds a plain script with tests instead.",
      "act": [
       [
        "panel",
-       "b3"
+       "uc2b"
       ],
       [
        "cast",
-       "castB",
+       "uc2",
        "send1",
        "answer2"
       ]
      ]
-    },
+    }
+   ]
+  },
+  {
+   "id": "uc3",
+   "view": "term",
+   "badge": "Use case 3 · real Claude Code session · live model · waiting sped up",
+   "lines": [
     {
-     "say": "Priya says: yes, build it.",
-     "act": [
-      [
-       "cast",
-       "castB",
-       "type2",
-       "send2"
-      ]
-     ]
-    },
-    {
-     "say": "It writes the script and its tests, then runs them.",
-     "act": [
-      [
-       "cast",
-       "castB",
-       "send2",
-       "answer3"
-      ]
-     ]
-    },
-    {
-     "say": "All seven tests pass. But it will not fake December's notes. Three pull requests have no wording for partners, so the script stops. AI Advisor drafts that wording for a person to check, and points out where the code disagrees with the pull requests.",
+     "say": "Use case three: an agent. Priya wants every database migration reviewed before it merges.",
      "act": [
       [
        "panel",
-       "b4"
+       "uc3a"
+      ],
+      [
+       "cast",
+       "uc3",
+       "start",
+       "answer1"
+      ]
+     ]
+    },
+    {
+     "say": "AI Advisor asks what has gone wrong before, and shows the options side by side, with its pick.",
+     "act": [
+      [
+       "panel",
+       "uc3b"
+      ]
+     ]
+    },
+    {
+     "say": "Priya says: go with your pick.",
+     "act": [
+      [
+       "cast",
+       "uc3",
+       "type1",
+       "send1"
+      ]
+     ]
+    },
+    {
+     "say": "It builds a review agent that can read, but never change anything, for the coding agents the team uses.",
+     "act": [
+      [
+       "panel",
+       "uc3c"
+      ],
+      [
+       "cast",
+       "uc3",
+       "send1",
+       "answer2"
       ]
      ]
     }
    ]
   },
   {
-   "id": "cmp",
-   "view": "card:cmp",
+   "id": "uc4",
+   "view": "term",
+   "badge": "Use case 4 · real Claude Code session · live model · waiting sped up",
    "lines": [
     {
-     "say": "One sentence, two answers, two different solutions. A skill, for a team that checks every draft. A plain script, for a build server with no AI.",
-     "act": []
+     "say": "Use case four: a lock. No agent may ever push to main, change production data, or read the secrets file.",
+     "act": [
+      [
+       "panel",
+       "uc4a"
+      ],
+      [
+       "cast",
+       "uc4",
+       "start",
+       "answer1"
+      ]
+     ]
+    },
+    {
+     "say": "An instruction only asks. A lock stops the step before it runs.",
+     "act": [
+      [
+       "cast",
+       "uc4",
+       "type1",
+       "send1"
+      ]
+     ]
+    },
+    {
+     "say": "AI Advisor builds the locks, then attacks them itself, and reports what held and what got through.",
+     "act": [
+      [
+       "panel",
+       "uc4b"
+      ],
+      [
+       "cast",
+       "uc4",
+       "send1",
+       "answer2"
+      ]
+     ]
     }
    ]
   },
   {
-   "id": "proof",
-   "view": "card:proof",
+   "id": "uc5",
+   "view": "term",
+   "badge": "Use case 5 · real Claude Code session · live model · waiting sped up",
    "lines": [
     {
-     "say": "Does what it builds actually help? AI Advisor runs the same tasks with and without it. The release notes skill passed four of four runs, against zero of four without it. Verdict: keep.",
-     "act": []
+     "say": "Use case five: instruction files and rules. The team uses Claude Code, Cursor and Copilot, and each one reads different files.",
+     "act": [
+      [
+       "panel",
+       "uc5a"
+      ],
+      [
+       "cast",
+       "uc5",
+       "start",
+       "answer1"
+      ]
+     ]
     },
     {
-     "say": "The review agent passed two of three, against zero of three. AI Advisor calls that not settled. It does not call a small win a pass.",
-     "act": []
+     "say": "AI Advisor audits what is already there: rules that disagree, stale commands, and risky files.",
+     "act": [
+      [
+       "panel",
+       "uc5b"
+      ]
+     ]
+    },
+    {
+     "say": "Priya says: go with your pick.",
+     "act": [
+      [
+       "cast",
+       "uc5",
+       "type1",
+       "send1"
+      ]
+     ]
+    },
+    {
+     "say": "It writes one shared AGENTS dot M D, has Claude import it, adds rules for Cursor and Copilot, and lists every rule it removed.",
+     "act": [
+      [
+       "panel",
+       "uc5c"
+      ],
+      [
+       "cast",
+       "uc5",
+       "send1",
+       "answer2"
+      ]
+     ]
     }
    ]
   },
@@ -229,7 +284,7 @@
    "view": "card:end",
    "lines": [
     {
-     "say": "AI Advisor. It asks first, and builds only what you need. Try it on your own request.",
+     "say": "Five requests, five different components. AI Advisor asks first, and builds only what you need. Try it on your own project.",
      "act": []
     }
    ]

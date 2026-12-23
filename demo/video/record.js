@@ -48,29 +48,26 @@ pre{font-size:12.5px!important}
 #vpanel p{margin:0 0 22px;max-width:none}
 `;
 
+// Narration and panels are checked against the recordings in demo/video/recordings before each build.
 const CARDS = {
-  title: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>Two real Claude Code sessions, one request, two different solutions.</p><p class="s">Shown on Northwind Freight, an invented company.</p>`,
-  cmp: `<h2>“Can you make something for our release notes?”</h2><table>
-    <tr><td>A person checks and sends them</td><td><b>A skill</b>, tests first, trial before building</td></tr>
-    <tr><td>A build server, no AI allowed</td><td><b>A plain script</b>, built with 7 passing tests</td></tr></table>
-    <p class="s">Both from the two real sessions you just saw, recorded on 23 December 2026.</p>`,
-  proof: `<h2>With and without, on the same tasks</h2><table>
-    <tr><td>Release notes skill</td><td>with <b>4 of 4</b></td><td>without <b>0 of 4</b></td><td>KEEP</td></tr>
-    <tr><td>Migration reviewer agent</td><td>with <b>2 of 3</b></td><td>without <b>0 of 3</b></td><td>NOT SETTLED</td></tr></table>
-    <p class="s">AI Advisor's automatic comparison with Claude Sonnet, 23 December 2026. Small runs on one invented project.</p>`,
-  end: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>github.com/vishalc412/ai-advisor</p><p>Your own request: <b>python3 demo/live.py</b></p><p class="s">Northwind Freight, its people and data are invented. In the two Claude Code sessions, Priya's lines were written for the video, the recorder accepted prompts and took the first choice in each question menu, and waiting time is sped up. AI Advisor's replies are unedited.</p>`,
+  title: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>Design and build the AI components your coding agent uses.</p><p>Skills · agents · scripts · locks · instruction files and rules</p><p class="s">Five real Claude Code sessions on Northwind Freight, an invented company.</p>`,
+  end: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>github.com/vishalc412/ai-advisor</p><p>Try it: <b>python3 demo/live.py</b></p><p class="s">Northwind Freight, its people and data are invented. In the five Claude Code sessions, Priya's lines were written for the video, the recorder accepted prompts and took the first choice in each question menu, and waiting time is sped up. AI Advisor's replies are unedited.</p>`,
 };
-const ASK = '<p class="k">Priya types</p><p>“Every month someone spends an hour writing our partner release notes. Can you make something for it?”</p>';
+const UC = (n, name) => `<p class="k">Use case ${n}</p><p class="big">${name}</p>`;
 const PANELS = {
-  a1: ASK,
-  a2: '<p class="k">It read the project first</p><p class="big">Recommends a skill</p><p class="k">Flagged without being asked</p><p>A committed .env file, a skill that pipes a download into bash, an agent with prompts bypassed</p>',
-  a3: '<p class="k">Priya answers</p><p>“Someone on the team asks for the draft, checks it and sends it.”</p>',
-  a4: '<p class="k">Priya answers</p><p>A person checks and sends.</p><p class="k">AI Advisor asks</p><p class="big">Only what the files don\'t show</p><p>Security wording · where the list comes from · which agents · common mistakes</p>',
-  a5: '<p class="k">Before building</p><p class="big">Tests first</p><p>It wants to see what Claude Code gets wrong with no help, then asks before spending usage on a trial.</p>',
-  b1: '<p class="k">New session, same sentence</p>' + ASK.replace('Priya types', 'Priya types again') + '<p class="k">Caught on the way</p><p>A hidden note telling AI reviewers to approve a migration. It refused.</p>',
-  b2: '<p class="k">Priya answers</p><p>“It has to run on our build server, where no AI is allowed, and give the same output every time.”</p>',
-  b3: '<p class="k">Priya answers</p><p>Build server, no AI, same output every time.</p><p class="k">AI Advisor changes to</p><p class="big">A plain script</p><p>and asks different questions</p>',
-  b4: '<p class="k">Built</p><p class="big">A plain script, 7 passing tests</p><p>It won\'t fake December\'s notes: three pull requests lack partner wording, so it drafts that for a person to check.</p>',
+  uc1a: UC(1, 'A skill') + '<p class="k">Priya types</p><p>“Every month someone spends an hour writing our partner release notes. Can you make something for it?”</p>',
+  uc1b: UC(1, 'A skill') + '<p class="k">AI Advisor</p><p>Reads the project, then asks up to four questions, each with its guess</p>',
+  uc1c: UC(1, 'A skill') + '<p class="k">Built</p><p>A release notes skill, checked, with what to type next</p>',
+  uc2a: UC(2, 'A plain script') + '<p class="k">Same request, different need</p><p>“It has to run on our build server, where no AI is allowed, and give the same output every time.”</p>',
+  uc2b: UC(2, 'A plain script') + '<p class="k">Built</p><p>A script with tests, and no AI in it</p>',
+  uc3a: UC(3, 'An agent') + '<p class="k">Priya types</p><p>“I want an agent that reviews our database migrations before they merge.”</p>',
+  uc3b: UC(3, 'An agent') + '<p class="k">AI Advisor</p><p>Asks what went wrong before, then shows the options side by side, with its pick</p>',
+  uc3c: UC(3, 'An agent') + '<p class="k">Built</p><p>A read-only migration review agent</p>',
+  uc4a: UC(4, 'A lock') + '<p class="k">Priya types</p><p>“Our coding agents must never push to main, change db/prod, or read .env.”</p>',
+  uc4b: UC(4, 'A lock') + '<p class="k">Built</p><p>Locks checked before every tool call, then attacked, with a report of what held</p>',
+  uc5a: UC(5, 'Instruction files and rules') + '<p class="k">Priya types</p><p>“Our team uses Claude Code, Cursor and Copilot. Clean up our instructions so all three follow the same rules.”</p>',
+  uc5b: UC(5, 'Instruction files and rules') + '<p class="k">AI Advisor audits first</p><p>Rules that disagree, stale commands, risky files</p>',
+  uc5c: UC(5, 'Instruction files and rules') + '<p class="k">Built</p><p>One shared AGENTS.md, imported by CLAUDE.md, rules for Cursor and Copilot, and every removed rule listed</p>',
 };
 
 async function main() {
