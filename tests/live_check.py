@@ -151,5 +151,7 @@ if __name__ == "__main__":
     names = [name for name in sys.argv[1:] if name != "--by-hand"]
     if not names or set(names) - {"claude", "codex", "gemini", "copilot", "cursor"}:
         sys.exit(__doc__)
+    if not shutil.which("git"):
+        sys.exit("This check needs git, because it tries a push in a throwaway folder.")
     hand = "--by-hand" in sys.argv
     sys.exit(0 if all([by_hand(name) if hand or name == "cursor" else check(name) for name in names]) else 1)
