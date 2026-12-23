@@ -26,9 +26,9 @@ def pump(sec):
 def text(): return '\n'.join(screen.display)
 def mark(k,**x): marks.append(dict(t=round(time.time()-t0,3),k=k,**x)); print(marks[-1]['t'],k,str(x)[:100],flush=True)
 def waiting(s):
-    """Whether the newest status line says that Claude Code still waits for a background agent."""
-    status=[l for l in s.split('\n') if l[:2] in ('✻ ','✳ ','✶ ','✽ ','✢ ')]
-    return bool(status) and 'Waiting for' in status[-1] and 'background' in status[-1]
+    """Whether Claude Code still waits for a background agent: it says so, and no agent has reported back below that line."""
+    lines=s.split('\n'); last=lambda start,words: max([i for i,l in enumerate(lines) if l.startswith(start) and all(w in l for w in words)],default=-1)
+    return last('✻ ',['Waiting for','background'])>max(last('⏺ Agent "',['finished']),last('✻ ',['done']))
 def settle(limit=900):  # building and testing can take minutes
     end=time.time()+limit; calm=0
     while time.time()<end:
