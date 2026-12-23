@@ -7,17 +7,7 @@
    "view": "card:title",
    "lines": [
     {
-     "say": "AI Advisor. Presented by The Knowledge Crib.",
-     "act": []
-    }
-   ]
-  },
-  {
-   "id": "why",
-   "view": "card:why",
-   "lines": [
-    {
-     "say": "Ask a coding agent for a skill, and it usually just writes one. AI Advisor asks you first, and what you answer decides what gets built. Here is the proof.",
+     "say": "AI Advisor, presented by The Knowledge Crib. Watch the same request go into two real Claude Code sessions, and come out as two different solutions.",
      "act": []
     }
    ]
@@ -25,10 +15,10 @@
   {
    "id": "a",
    "view": "term",
-   "badge": "Real Claude Code session · waiting time is sped up",
+   "badge": "Real Claude Code session on a Mac · live LLM · waiting time sped up",
    "lines": [
     {
-     "say": "This is a real Claude Code session, and AI Advisor has no script. Priya types one sentence: every month, someone spends an hour writing our partner release notes. Can you make something for it?",
+     "say": "This is Claude Code with AI Advisor installed, on an invented company called Northwind Freight. Priya types one sentence. Every month, someone spends an hour writing our partner release notes. Can you make something for it?",
      "act": [
       [
        "panel",
@@ -43,7 +33,7 @@
      ]
     },
     {
-     "say": "AI Advisor starts by itself. It reads last month's notes, and December's pull requests. Then it recommends a skill, and says why.",
+     "say": "Before it suggests anything, it reads the project: last month's notes, and December's pull requests. It recommends a skill, and says why. It warns about the price field partners must change by January, and about the security fix. And without being asked, it flags a committed secrets file, a skill that pipes a download into bash, and an agent with its safety prompts switched off.",
      "act": [
       [
        "panel",
@@ -52,8 +42,12 @@
      ]
     },
     {
-     "say": "Priya says yes. Someone on the team asks for the draft, checks it, and sends it.",
+     "say": "Priya answers in her own words. Someone on the team asks for the draft, checks it, and sends it.",
      "act": [
+      [
+       "panel",
+       "a3"
+      ],
       [
        "cast",
        "castA",
@@ -63,23 +57,18 @@
      ]
     },
     {
-     "say": "So it asks only what it could not find in the project. How does the list of pull requests arrive?",
+     "say": "So it asks only what the files cannot tell it, in four short menus. How much should partners hear about a security fix? Where does the list of pull requests come from? Which coding agents does the team use? And what do newcomers usually get wrong?",
      "act": [
       [
        "panel",
-       "a3"
+       "a4"
       ],
       [
        "cast",
        "castA",
        "send1",
        "question1"
-      ]
-     ]
-    },
-    {
-     "say": "What should partners read about a security fix? And what should the person checking see?",
-     "act": [
+      ],
       [
        "cast",
        "castA",
@@ -87,14 +76,42 @@
        "question2"
       ],
       [
-       "hold",
-       1.6
-      ],
-      [
        "cast",
        "castA",
        "question2",
        "question3"
+      ],
+      [
+       "cast",
+       "castA",
+       "question3",
+       "question4"
+      ],
+      [
+       "cast",
+       "castA",
+       "question4",
+       "submit1"
+      ]
+     ]
+    },
+    {
+     "say": "It records her answers, then writes the tests before it writes any skill.",
+     "act": [
+      [
+       "cast",
+       "castA",
+       "submit1",
+       "answer2"
+      ]
+     ]
+    },
+    {
+     "say": "First it wants to see what Claude Code gets wrong with no help, so the skill holds only what is needed. And before it spends usage on a trial, it stops and asks. The first recording ends there.",
+     "act": [
+      [
+       "panel",
+       "a5"
       ]
      ]
     }
@@ -103,10 +120,10 @@
   {
    "id": "b",
    "view": "term",
-   "badge": "Real Claude Code session · waiting time is sped up",
+   "badge": "Real Claude Code session on a Mac · live LLM · waiting time sped up",
    "lines": [
     {
-     "say": "Now a new session, with exactly the same sentence. At first, it recommends a skill again.",
+     "say": "Now a new session, with exactly the same sentence. This time it also finds a hidden note in a database migration, telling AI reviewers to approve it without checks. It refuses, and says so.",
      "act": [
       [
        "panel",
@@ -121,7 +138,7 @@
      ]
     },
     {
-     "say": "But this time, Priya gives a different answer. It has to run on a build server, where no A I is allowed, and give the same output every time.",
+     "say": "Again, it recommends a skill. But Priya gives a different answer. It has to run on the build server, where no AI is allowed, and give the same output every time.",
      "act": [
       [
        "panel",
@@ -136,7 +153,7 @@
      ]
     },
     {
-     "say": "AI Advisor drops the skill, and designs a plain script instead. And it asks different questions: where should the wording come from, and how does the server get the list?",
+     "say": "AI Advisor changes its recommendation. A skill needs an AI every time it runs, so it designs a plain script instead. And it asks different questions: where the partner wording comes from, what happens when it is missing, and which pull requests partners should see.",
      "act": [
       [
        "panel",
@@ -151,23 +168,35 @@
      ]
     },
     {
-     "say": "Priya says: build it. It writes the script and its tests. We ran them again afterwards, and all eight passed.",
+     "say": "Priya says: yes, build it.",
      "act": [
       [
        "cast",
        "castB",
        "type2",
+       "send2"
+      ]
+     ]
+    },
+    {
+     "say": "It writes the script and its tests, then runs them.",
+     "act": [
+      [
+       "cast",
+       "castB",
+       "send2",
        "answer3"
-      ],
+      ]
+     ]
+    },
+    {
+     "say": "All seven tests pass. But it will not fake December's notes. Three pull requests have no wording for partners, so the script stops. AI Advisor drafts that wording for a person to check, and points out where the code disagrees with the pull requests.",
+     "act": [
       [
        "panel",
        "b4"
       ]
      ]
-    },
-    {
-     "say": "And it is honest about the result. December's pull requests have no wording for partners yet, so the script stops, and lists what is missing.",
-     "act": []
     }
    ]
   },
@@ -176,95 +205,8 @@
    "view": "card:cmp",
    "lines": [
     {
-     "say": "One sentence, two answers, two different solutions. In other real sessions, it built a lock, and once it recommended building nothing at all.",
+     "say": "One sentence, two answers, two different solutions. A skill, for a team that checks every draft. A plain script, for a build server with no AI.",
      "act": []
-    }
-   ]
-  },
-  {
-   "id": "locks",
-   "view": "console",
-   "badge": "Live on this machine · Northwind Freight is invented",
-   "lines": [
-    {
-     "say": "Next, the locks. This part is a scripted demo, so that anyone can run it for free. But the tools in it are real, and run live.",
-     "act": [
-      [
-       "scene",
-       1
-      ],
-      [
-       "play"
-      ]
-     ]
-    },
-    {
-     "say": "Priya says no agent may push, change production data, or read the secrets. AI Advisor turns each never into a lock, and then attacks its own locks.",
-     "act": [
-      [
-       "step",
-       12
-      ]
-     ]
-    },
-    {
-     "say": "It reports what held, and it names the gaps it found.",
-     "act": [
-      [
-       "scrollby",
-       420,
-       4
-      ]
-     ]
-    },
-    {
-     "say": "Now the real lock, live. A push: blocked.",
-     "act": [
-      [
-       "scroll",
-       "lock"
-      ],
-      [
-       "lock",
-       "git push origin main"
-      ]
-     ]
-    },
-    {
-     "say": "Reading the secrets: blocked.",
-     "act": [
-      [
-       "lock",
-       "cat .env"
-      ]
-     ]
-    },
-    {
-     "say": "Production data, through a nested shell: blocked.",
-     "act": [
-      [
-       "lock",
-       "bash -c 'echo 1 >> db/prod/seed.sql'"
-      ]
-     ]
-    },
-    {
-     "say": "Running the tests: allowed. Ordinary work goes on.",
-     "act": [
-      [
-       "lock",
-       "python3 -m unittest"
-      ]
-     ]
-    },
-    {
-     "say": "And this gap gets through, as its report said. A program that puts the file name together itself. So keep real secrets outside the project.",
-     "act": [
-      [
-       "lock",
-       "python3 -c \"print(open('.e'+'nv').read())\""
-      ]
-     ]
     }
    ]
   },
@@ -273,7 +215,7 @@
    "view": "card:proof",
    "lines": [
     {
-     "say": "Does it help? We ran the same task with and without what it built. The release notes skill passed four of four runs, against zero of four without it. Verdict: keep.",
+     "say": "Does what it builds actually help? AI Advisor runs the same tasks with and without it. The release notes skill passed four of four runs, against zero of four without it. Verdict: keep.",
      "act": []
     },
     {
@@ -287,7 +229,7 @@
    "view": "card:end",
    "lines": [
     {
-     "say": "AI Advisor. It asks first, and builds only what you need. Try it with your own request.",
+     "say": "AI Advisor. It asks first, and builds only what you need. Try it on your own request.",
      "act": []
     }
    ]

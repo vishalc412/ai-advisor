@@ -35,6 +35,18 @@ def chunks(text, most=12):
     return out
 
 
+def gaps(audio, total, quiet=0.01, most=0.6):
+    """Print every pause longer than `most` seconds between the first and the last spoken word."""
+    loud = np.abs(audio) > quiet
+    step = int(0.01 * RATE)
+    blocks = loud[:len(loud) // step * step].reshape(-1, step).any(axis=1)
+    on = np.flatnonzero(blocks)
+    long_ = [(a / 100, (b - a) / 100) for a, b in zip(on[:-1], on[1:]) if (b - a) / 100 > most]
+    for at, d in long_:
+        print("pause of %.2f s at %.1f s" % (d, at))
+    print("longest pause %.2f s" % (max([b - a for a, b in zip(on[:-1], on[1:])] or [0]) / 100))
+
+
 def main():
     voice, rec, target = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
     tl = json.loads((rec / "timeline.json").read_text())
@@ -66,6 +78,7 @@ def main():
             events.append((t, t + d, p))
             t += d
     sf.write(rec / "voice.wav", audio, RATE)
+    gaps(audio, total)
 
     head = """[Script Info]
 ScriptType: v4.00+
@@ -86,7 +99,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(rec / "frames.txt"),
            "-i", str(rec / "voice.wav"),
            "-vf", "fps=30,scale=1920:1080:flags=lanczos,format=yuv420p,subtitles=%s" % (rec / "captions.ass"),
-           "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000",
+           "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000", "-ac", "2",
            "-c:v", "libx264", "-preset", "medium", "-crf", "21", "-c:a", "aac", "-b:a", "160k",
            "-shortest", "-movflags", "+faststart", str(target)]
     subprocess.run(cmd, check=True)

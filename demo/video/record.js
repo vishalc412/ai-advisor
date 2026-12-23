@@ -17,6 +17,7 @@ const lengths = JSON.parse(fs.readFileSync(path.join(voiceDir, 'lengths.json'), 
 const framesDir = path.join(outDir, 'frames');
 fs.mkdirSync(framesDir, { recursive: true });
 
+const GAP = 0.2; // seconds of quiet between two spoken lines, also between use cases
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const now = () => Date.now() / 1000;
 const font = f => fs.readFileSync(f).toString('base64');
@@ -48,27 +49,28 @@ pre{font-size:12.5px!important}
 `;
 
 const CARDS = {
-  title: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>Shown on Northwind Freight, an invented company.</p>`,
-  why: `<h2>Your answers decide what gets built.</h2><p>Same request, two real sessions, two different solutions.</p>`,
+  title: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>Two real Claude Code sessions, one request, two different solutions.</p><p class="s">Shown on Northwind Freight, an invented company.</p>`,
   cmp: `<h2>“Can you make something for our release notes?”</h2><table>
-    <tr><td>A person checks and sends them</td><td><b>A skill</b>, designed for Claude Code and Copilot</td></tr>
-    <tr><td>A build server, no AI allowed</td><td><b>A plain script</b> with tests</td></tr></table>
-    <p class="s">Other real sessions: “an agent pushed straight to main” ended in a lock. “Make me a skill for clean code” ended in building nothing.</p>`,
+    <tr><td>A person checks and sends them</td><td><b>A skill</b>, tests first, trial before building</td></tr>
+    <tr><td>A build server, no AI allowed</td><td><b>A plain script</b>, built with 7 passing tests</td></tr></table>
+    <p class="s">Both from the two real sessions you just saw, recorded on 23 December 2026.</p>`,
   proof: `<h2>With and without, on the same tasks</h2><table>
     <tr><td>Release notes skill</td><td>with <b>4 of 4</b></td><td>without <b>0 of 4</b></td><td>KEEP</td></tr>
     <tr><td>Migration reviewer agent</td><td>with <b>2 of 3</b></td><td>without <b>0 of 3</b></td><td>NOT SETTLED</td></tr></table>
-    <p class="s">Automatic comparison with Claude Sonnet, 23 December 2026. Small runs on one invented project.</p>`,
-  end: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>github.com/vishalc412/ai-advisor</p><p>Your own request: <b>python3 demo/live.py</b></p><p class="s">Northwind Freight, its people and data are invented. In the two Claude Code sessions, Priya's lines were written for the video, permission prompts were accepted automatically, the first session was stopped after three of its questions, and AI Advisor's replies are as they came.</p>`,
+    <p class="s">AI Advisor's automatic comparison with Claude Sonnet, 23 December 2026. Small runs on one invented project.</p>`,
+  end: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>github.com/vishalc412/ai-advisor</p><p>Your own request: <b>python3 demo/live.py</b></p><p class="s">Northwind Freight, its people and data are invented. In the two Claude Code sessions, Priya's lines were written for the video, the recorder accepted prompts and took the first choice in each question menu, and waiting time is sped up. AI Advisor's replies are unedited.</p>`,
 };
-const ASK = '<p class="k">Priya asks</p><p>“Every month someone spends an hour writing our partner release notes. Can you make something for it?”</p>';
+const ASK = '<p class="k">Priya types</p><p>“Every month someone spends an hour writing our partner release notes. Can you make something for it?”</p>';
 const PANELS = {
   a1: ASK,
-  a2: ASK + '<p class="k">First recommendation</p><p class="big">A skill</p>',
-  a3: '<p class="k">Priya answers</p><p>A person asks for the draft, checks it and sends it.</p><p class="k">AI Advisor designs</p><p class="big">A skill</p><p>and asks only what the project does not show</p>',
-  b1: ASK + '<p class="k">Exactly the same sentence</p>',
-  b2: '<p class="k">Priya answers</p><p>It must run on a build server. No AI allowed, and the same output every time.</p>',
-  b3: '<p class="k">Priya answers</p><p>It must run on a build server. No AI allowed, and the same output every time.</p><p class="k">AI Advisor changes to</p><p class="big">A plain script</p><p>and asks different questions</p>',
-  b4: '<p class="k">Built</p><p class="big">A plain script, with 8 passing tests</p><p>It stops when a pull request has no wording for partners, and lists it.</p>',
+  a2: '<p class="k">It read the project first</p><p class="big">Recommends a skill</p><p class="k">Flagged without being asked</p><p>A committed .env file, a skill that pipes a download into bash, an agent with prompts bypassed</p>',
+  a3: '<p class="k">Priya answers</p><p>“Someone on the team asks for the draft, checks it and sends it.”</p>',
+  a4: '<p class="k">Priya answers</p><p>A person checks and sends.</p><p class="k">AI Advisor asks</p><p class="big">Only what the files don\'t show</p><p>Security wording · where the list comes from · which agents · common mistakes</p>',
+  a5: '<p class="k">Before building</p><p class="big">Tests first</p><p>It wants to see what Claude Code gets wrong with no help, then asks before spending usage on a trial.</p>',
+  b1: '<p class="k">New session, same sentence</p>' + ASK.replace('Priya types', 'Priya types again') + '<p class="k">Caught on the way</p><p>A hidden note telling AI reviewers to approve a migration. It refused.</p>',
+  b2: '<p class="k">Priya answers</p><p>“It has to run on our build server, where no AI is allowed, and give the same output every time.”</p>',
+  b3: '<p class="k">Priya answers</p><p>Build server, no AI, same output every time.</p><p class="k">AI Advisor changes to</p><p class="big">A plain script</p><p>and asks different questions</p>',
+  b4: '<p class="k">Built</p><p class="big">A plain script, 7 passing tests</p><p>It won\'t fake December\'s notes: three pull requests lack partner wording, so it drafts that for a person to check.</p>',
 };
 
 async function main() {
@@ -82,7 +84,7 @@ async function main() {
   await page.addStyleTag({ content: fs.readFileSync(path.join(xterm, 'css/xterm.css'), 'utf8') + FONTS });
   await page.addScriptTag({ path: path.join(xterm, 'lib/xterm.js') });
   await page.evaluate(() => {
-    const b = document.createElement('div'); b.id = 'vbadge'; b.textContent = 'Live on this machine · Northwind Freight is invented';
+    const b = document.createElement('div'); b.id = 'vbadge'; b.textContent = '';
     const o = document.createElement('div'); o.id = 'vover';
     document.body.append(b, o);
   });
@@ -192,10 +194,9 @@ async function main() {
       const pieces = seg.lines[i].act.filter(a => a[0] === 'cast').length || 1;
       const other = seg.lines[i].act.filter(a => a[0] === 'hold').reduce((n, a) => n + a[1], 0);
       for (const [name, ...args] of seg.lines[i].act) await acts[name](...args, ...(name === 'cast' ? [(lengths[key] - other) / pieces] : []));
-      const left = lengths[key] + 0.45 - (now() - start);
+      const left = lengths[key] + GAP - (now() - start);
       if (left > 0) await sleep(left * 1000);
     }
-    await sleep(seg.view.startsWith('card') ? 900 : 400);
   }
   await sleep(1200);
   const t1 = now();
