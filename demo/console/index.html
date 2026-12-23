@@ -248,7 +248,7 @@ async function tryLock(command){
     const r = await fetch("/api/lock", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({command})});
     const res = await r.json();
     const known = data.locks.find(l => l.command === command);
-    showLock({code:res.code, reason:res.reason, note:(known && known.note) || "Checked live by the real lock, just now."});
+    showLock({code:res.code, reason:res.reason, note:known && known.note && !/^Recorded/.test(known.note) ? known.note : "Checked live by the real lock, just now."});
   } else {
     const known = data.locks.find(l => l.command === command);
     if (known) showLock(known);
