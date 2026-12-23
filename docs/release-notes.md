@@ -39,7 +39,7 @@ If the first line says that the plugin is not installed, go on with the next one
 
 - **AI Advisor often did not start.** With many plugins installed, Claude Code shows only about the first 135 characters of a description, and the part about interviewing you was cut off. Claude then wrote the skill itself, or another plugin took the request, and nobody was asked anything. The description now begins with what matters, and the plugin adds one short reminder to each Claude Code session.
 - **Checks on saved files could fail good work.** AI Advisor taught tests that let the judge read a shortened log, not the file that was saved. The guide now names the file, and the build warns about the old form. **If your component saves a file, look at its checks and build it again.**
-- **A lock could block harmless commands.** An empty `.git` folder above the project made it search everything next to the project, run past its ten seconds and then block. It now skips such a folder, as Git does, and it searches 40,000 files in less than 0.1 seconds instead of 1.5. **Build your locks again to get this.**
+- **A lock could block harmless commands.** An empty `.git` folder above the project made it search everything next to the project, run past its ten seconds and then block. It now skips such a folder, as Git does, and it searches 40,000 files in less than 0.1 seconds instead of 1.5. Checking a command with a long list of files needs far fewer file lookups; on a slow Mac that also ran out of time. **Build your locks again to get this.**
 - The demo's push lock also covers `git subtree push`, and the demo no longer says that Cursor can run a lock.
 
 **New**

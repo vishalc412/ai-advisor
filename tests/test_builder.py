@@ -1059,6 +1059,31 @@ class Locks(Case):
         if shutil.which("git"):
             self.assertFalse(self.ask("Bash", {"command": "git grep x"}))
 
+    def test_a_long_list_needs_few_file_lookups(self):
+        """Time says little on a fast computer. On a slow Mac, 66,000 lookups for one command took more than the ten seconds."""
+        import guard
+        self.locked(("change", "data/**"))
+        (self.root / "real").mkdir()
+        (self.root / "data").mkdir()
+        os.symlink("data", str(self.root / "way"))
+        self.write("list.txt", " ".join("real/n%d" % n for n in range(2000)))
+        root, count, before = os.path.realpath(str(self.root)), [0], os.lstat
+
+        def counted(*given, **more):
+            count[0] += 1
+            return before(*given, **more)
+        call = guard.Call({"tool_name": "Bash", "tool_input": {"command": "cat list.txt | xargs rm"}, "cwd": root}, root, "claude")
+        os.lstat = counted
+        try:
+            self.assertFalse(guard.shell_breaks(call, {"kind": "change", "match": "data/**"}))
+        finally:
+            os.lstat = before
+        self.assertLess(count[0], 10000)
+        for path in ("way", "way/new.csv", "real/n1", "way/../data", "nothing/here", "."):
+            path = os.path.join(root, path)
+            self.assertEqual(call.real(path), os.path.realpath(path))
+        self.assertTrue(self.ask("Bash", {"command": "rm way/f.csv"}))
+
     def test_a_long_program_is_checked_in_time(self):
         self.everything()
         line = "python3 - <<'E'\n%s\nE" % "\n".join("row%d = 'it is a value'  # don't remove src/file%d.py" % (n, n) for n in range(500))
