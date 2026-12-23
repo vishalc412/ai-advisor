@@ -155,10 +155,10 @@ let data = window.DEMO || null, scene = 0, shown = 0, timer = null;
 
 const HOSTS = [
   ["Claude Code", ".claude/skills/", ".claude/agents/*.md", "CLAUDE.md imports AGENTS.md", "yes"],
-  ["GitHub Copilot", ".agents/skills/", ".github/agents/*.agent.md", "AGENTS.md", "after the folder is trusted"],
+  ["GitHub Copilot", ".github/skills/", ".github/agents/*.agent.md", "AGENTS.md", "after the folder is trusted"],
   ["OpenAI Codex", ".agents/skills/ with openai.yaml", ".codex/agents/*.toml, read-only sandbox", "AGENTS.md", "after /hooks trust"],
   ["Gemini CLI", ".agents/skills/", ".gemini/agents/*.md", "GEMINI.md imports AGENTS.md", "yes"],
-  ["Cursor", ".agents/skills/", ".cursor/agents/*.md", "AGENTS.md", "no: instruction only"]
+  ["Cursor", ".agents/skills/", ".cursor/agents/*.md", "AGENTS.md", "yes, but not yet seen working inside Cursor"]
 ];
 $("hosts").innerHTML = HOSTS.map(r => "<tr>" + r.map(c => "<td>" + esc(c) + "</td>").join("") + "</tr>").join("");
 

@@ -13,6 +13,8 @@ TRIGGER_BY = 100  # Claude Code was seen cutting descriptions at about 120 chara
 TRIGGER = re.compile(r"\bwhen(ever)?\b|\buse (this )?(first,? |only )?(for|before|after)\b", re.I)
 SPEC_FIELDS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools",
                "disable-model-invocation"}
+SETTINGS = {".claude/settings.json", ".claude/settings.local.json", ".gemini/settings.json", ".codex/hooks.json", ".codex/config.toml",
+            ".cursor/hooks.json", ".cursor/mcp.json", ".mcp.json"}  # shared with people and other tools, so only merged, never replaced
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 LEFTOVER = re.compile(r"\b(TODO|TBD|FIXME|XXX)\b")
 HIDDEN = re.compile("[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]")

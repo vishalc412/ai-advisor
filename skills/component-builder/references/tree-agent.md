@@ -1,6 +1,24 @@
-# Question tree: custom agent
+# Custom agent
 
-An agent works alone in its own context and returns one report. Every question below follows from that. Skip whatever the evidence already answers.
+An agent works alone in its own context and returns one report. Everything below follows from that. Use it to fill in the draft; ask only what nobody but the developer can answer.
+
+## The file
+
+`src/AGENT.md`, where only the first three lines are required:
+
+```
+---
+name: migration-reviewer
+description: "Use when a pull request adds a database migration. Reports what would lock a table or break the running version."
+access: read
+connections: github
+model: balanced
+effort: medium
+max-turns: 25
+---
+```
+
+Then its job and who it works for in two sentences, and these headings: **Input**, **How**, **Limits**, **Report**. Show one finished report of three to six lines, because that shapes the output more than any rule. An exact model needs its coding agent: `model-gemini: <model id>`.
 
 ## 1. Job
 
@@ -31,13 +49,13 @@ Add outside access by name with `connections: web, github`, instead of choosing 
 - Which actions need a person's yes first? An agent cannot ask, so it should return those as proposals.
 - What must it never do? Settle each one with [locks.md](locks.md).
 
-Record the answer with `--topic "access"`. The builder refuses an access level the developer never agreed to.
+Name the access in the draft, and put it in `choices` with the topic `access`. The build refuses an access level the developer never saw. In Cursor only `read` can be limited.
 
 ## Persona and budget
 
 - Who does it work for, and what do they already know? This sets the wording of the report.
 - Which expert's habits should it have? Write down what that expert checks and refuses, because a job title alone changes little.
-- `model`: start with `balanced`, or `fast` for simple, repeated work. A job that matters is not a reason for `strongest`; a trial in which `balanced` missed something is. Record that as a decision with `--topic "model"`.
+- `model`: start with `balanced`, or `fast` for simple, repeated work. A job that matters is not a reason for `strongest`; a trial in which `balanced` missed something is. Record that as a choice with the topic `model`.
 - `effort`: `medium` unless a trial shows more is needed. `max-turns`: a hard stop, about twice what a normal run needs, which is often 15 to 40.
 
 ## 4. Judgement

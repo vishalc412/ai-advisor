@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'AI Advisor is installed. When the user wants a skill, agent, CLAUDE.md, AGENTS.md or other instructions for coding agents made or changed, something reusable for a job they repeat, or agents kept from doing something, start the skill ai-advisor:component-builder first, before writing files. It asks the user what they need. Do not start it for ordinary coding or one-time tasks.'"
+            "command": "echo 'AI Advisor is installed. When the user wants a skill, agent, CLAUDE.md, AGENTS.md or other instructions for coding agents made, changed, audited or optimized, something reusable for a job they repeat, or agents kept from doing something, start the skill ai-advisor:component-builder first, before writing files. It asks the user first, offers options, and edits nothing before they agree. Do not start it for ordinary coding or one-time tasks.'"
           }
         ]
       }

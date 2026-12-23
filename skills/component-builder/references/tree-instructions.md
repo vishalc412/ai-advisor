@@ -1,8 +1,8 @@
-# Question tree: instruction files
+# Instruction files
 
 These load in every task, so each line costs something every time. Published tests found that long, AI-written instruction files made results slightly worse and runs more expensive. Aim for the shortest file that prevents real mistakes.
 
-Read the project first: package files, build settings, CI, existing instruction files. Bring a draft of what you found, and ask only for what the files cannot tell you.
+Read the project first: package files, build settings, CI, existing instruction files. The draft you show is the text itself, so that a yes covers every line.
 
 ## 1. Need
 

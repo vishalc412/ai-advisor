@@ -19,10 +19,11 @@ SHELLS = {"bash", "powershell", "run_shell_command", "shell", "execute", "exec_c
 READERS = {"read", "read_file", "view", "read_many_files", "notebookread"}
 SEARCHERS = {"grep", "grep_search", "search", "rg", "search_file_content"}
 LISTERS = {"glob", "ls", "list_directory"}
-WRITERS = {"edit", "write", "notebookedit", "multiedit", "replace", "write_file", "create", "apply_patch"}
+WRITERS = {"edit", "write", "notebookedit", "multiedit", "replace", "write_file", "create", "apply_patch", "delete"}
 QUIET = {"websearch", "webfetch", "web_search", "web_fetch", "google_web_search", "todowrite", "askuserquestion", "skill"}
 PROSE = {"content", "text", "body", "message", "description", "prompt", "title", "query", "old_string", "new_string", "comment"}
-PATH_KEYS = ("file_path", "filePath", "path", "notebook_path", "dir_path", "absolute_path", "paths", "include")
+PATH_KEYS = ("file_path", "filePath", "path", "notebook_path", "dir_path", "absolute_path", "paths", "include", "target_file", "target_notebook",
+             "relative_workspace_path", "target_directory")
 UNKNOWN = "\x06"  # stands for text only the shell will know, such as an unset variable
 WILD = re.compile(r"\[[^\]]*\]|[*?\x06]")
 CODE = re.compile(r"(?:python|pypy|node|deno|bun|perl|ruby|php|osascript|awk|gawk|mawk)[\d.]*$")
@@ -150,7 +151,8 @@ class Call:
         for text in self.strings():
             if "*** Begin Patch" in text:
                 found += touched(text)
-        return found
+        # A coding agent may rename its fields; then every short text counts as a path
+        return found or [s for s in self.strings(skip=PROSE) if len(s) < 1000 and "\n" not in s]
 
     def full(self, path, cwd):
         path = os.path.normpath(os.path.join(cwd or self.cwd, os.path.expanduser(re.sub(r"^file://", "", path))))
@@ -304,7 +306,7 @@ class Call:
             text = self.shell_text() or ""
             if len(text) > 200000:
                 raise Unclear("it is too long to check; put it in a file with your editing tool, or split it")
-            where = os.path.join(self.cwd, str(self.input.get("workdir") or self.input.get("dir_path") or self.input.get("directory") or self.input.get("cwd") or ""))
+            where = os.path.join(self.cwd, str(self.input.get("workdir") or self.input.get("working_directory") or self.input.get("dir_path") or self.input.get("directory") or self.input.get("cwd") or ""))
             shell = Shell(self)
             shell.run(text.replace("\\", "/") if self.tool.lower() == "powershell" else text, where)
             self.line = shell.done
@@ -1008,6 +1010,8 @@ def tool_name(name):
 def same_tool(tool, match):
     """Also the longer names that a server gets when a plugin or the coding agent itself brings it."""
     named, server = tool_name(match), re.fullmatch(r"mcp__(.+?)__(.+)", match)
+    if tool.startswith("mcp:"):  # Cursor names the tool and not its server, so the same name on another server counts too
+        return bool(server) and server[2].strip("*") != "" and like(tool[4:], server[2])
     longer = ["mcp__plugin_*_%s__%s" % server.groups(), "%s-mcp-server-%s" % server.groups()] if server else []
     return like(tool, match) or like(tool_name(tool), named) or any(like(tool, m) for m in longer)
 
@@ -1070,6 +1074,8 @@ def stop(why):
         no = {"permissionDecision": "deny", "permissionDecisionReason": why}
         print(json.dumps(dict(no, hookSpecificOutput=dict(no, hookEventName="PreToolUse"))), flush=True)
         return 0
+    if sys.argv[1:2] == ["cursor"]:
+        print(json.dumps({"permission": "deny", "user_message": why, "agent_message": why}), flush=True)
     print(why, file=sys.stderr)
     return 2
 

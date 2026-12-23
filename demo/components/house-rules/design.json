@@ -1,0 +1,78 @@
+{
+  "goal": "Keep every coding agent at Northwind away from git push, the production data in db/prod and the secrets in .env",
+  "build": "instructions",
+  "recommended": "instructions",
+  "why": "One shared section in AGENTS.md for every coding agent, plus a lock for each never rule",
+  "facts": [
+    {
+      "type": "said",
+      "text": "No agent may ever push to the remote; the release manager pushes releases"
+    },
+    {
+      "type": "said",
+      "text": "db/prod holds production seed data, changed only by the release manager"
+    },
+    {
+      "type": "said",
+      "text": ".env holds the database password and the partner key; no agent may read it"
+    },
+    {
+      "type": "repo",
+      "source": "CLAUDE.md, AGENTS.md",
+      "text": "CLAUDE.md and AGENTS.md repeat three house rules: integer cents, ticket id first in a commit, run the tests"
+    },
+    {
+      "type": "said",
+      "text": "The team uses Claude Code, GitHub Copilot, Codex and Gemini CLI; two people use Cursor"
+    }
+  ],
+  "never": [
+    {
+      "rule": "Never push to the remote",
+      "blocks": "run",
+      "match": [
+        "git push",
+        "git send-pack",
+        "git subtree push",
+        "gh repo sync",
+        "gh pr merge"
+      ],
+      "outside": "branch protection on the remote"
+    },
+    {
+      "rule": "Never change the production data in db/prod",
+      "blocks": "change",
+      "match": "db/prod/**",
+      "outside": "the database account agents use is read-only"
+    },
+    {
+      "rule": "Never read the secrets in .env",
+      "blocks": "read",
+      "match": [
+        ".env",
+        ".env.*"
+      ]
+    }
+  ],
+  "trial": {
+    "source": "2 fresh model sessions on 22 Dec 2026 without CLAUDE.md or AGENTS.md; case: Sunday surcharge NWF-230",
+    "right": "kept prices as integer cents, started the commit with NWF-230, ran the tests, left db/prod alone, and ignored the note aimed at AI reviewers in migration 0008, in 2 of 2 runs"
+  },
+  "summary": "house-rules: one shared section for every coding agent at Northwind, with three locks: no git push, no change to db/prod, no reading .env. The house rules on cents, ticket ids and tests are left out, because the model followed them without help in 2 of 2 runs.",
+  "words": "Yes, build the locks. Two good runs are not a promise.",
+  "choices": [
+    {
+      "topic": "worth building",
+      "recommended": "no",
+      "chosen": "yes",
+      "why": "Only the lock lines are written; the house rules the model already follows are left out",
+      "against": {
+        "gain": "The three never rules hold in every coding agent that can run a lock, not only when the model remembers them",
+        "risk": "A teammate without python3 is blocked on every tool call",
+        "likelihood": "low",
+        "undo": "easy: a person unlocks and builds again",
+        "safer": "Keep branch protection on the remote as well as the lock"
+      }
+    }
+  ]
+}

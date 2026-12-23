@@ -2,7 +2,9 @@
 
 Adapted from the `grilling` skill by Matt Pocock, MIT licence. The notice is in [grilling-LICENSE.txt](grilling-LICENSE.txt).
 
-Interview the developer until you share one understanding. Be persistent about gaps, and quick about the rest. Treat the design as a **tree**: every decision opens the decisions that hang off it.
+Most jobs need no more than the first questions and the draft in [choosing.md](choosing.md). Use this when a wrong guess does damage that nobody can undo, the job is large, or they ask to be grilled.
+
+Be persistent about gaps, and quick about the rest. Treat the design as a **tree**: every decision opens the decisions that hang off it.
 
 ## Rounds
 
@@ -11,7 +13,7 @@ The **frontier** is every decision whose prerequisites are settled: what you can
 1. Ask the frontier in one round, at most four questions, starting with those whose answers remove the most others.
 2. If one question's answer could change another's options, move the second to a later round.
 3. Wait for the answers. Silence, a timeout or a preselected option leaves a question open.
-4. Evaluate each answer with [consequences.md](consequences.md), record it, then work out the new frontier.
+4. Weigh each answer with [consequences.md](consequences.md), then work out the new frontier.
 
 If the agent has a question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_user` in Gemini CLI, or similar), use it. Otherwise use this form:
 
@@ -36,17 +38,13 @@ Let the gaps set the length, not a fixed number of questions. Before each round,
 | Limits | you know what it must never do (see [locks.md](locks.md)), and what needs a yes first |
 | Proof | you know how they will judge that it worked |
 
-- **All six are clear from the request and the project:** ask nothing more, and go to the summary.
-- **One or two are open:** one short round.
-- **A rough idea, or a job that can do damage:** as many rounds as it takes. Say roughly how much is left, such as "Two things are still open."
-
-Stop when all six are clear and no answer would change the design. A guess that you fill in yourself does not make one clear.
+Once you can fill in all six, or suggest an answer, stop asking and show the draft. Until then say how much is left, such as "Two things are still open."
 
 ## Facts are yours, decisions are theirs
 
 - Look up anything the repository, documentation or web can answer. Ask only what lives in the developer's head.
 - When a choice rests on a disputed fact, settle the fact first with the most direct test available.
-- Ask only when the answer changes what gets built. Settle small details yourself and list them in the final review.
+- Ask only when the answer changes what gets built. Settle small details yourself, and list them in the draft under "I assumed".
 
 ## Dig for what a model cannot know
 
@@ -62,9 +60,9 @@ If an answer is vague ("handle errors properly"), ask for one instance. If two a
 
 ## Ask for the real thing
 
-Files beat descriptions. In the first or second round, ask for whichever of these the job has:
+Files beat descriptions. Ask for whichever of these the job has, and go on without them if there are none:
 
-- **A finished example**, good or bad. Save the answer as `example` evidence, or as `record.py no-example` if there is none yet. The gate needs one or the other.
+- **A finished example**, good or bad. It becomes an `example` in `facts`.
 - **Their own files**: template, brand guide, sample output. Copy the ones it needs at run time into `src/assets/`.
 - **Where the data lives**, and how to reach it: a file, a command, an existing connector, or an MCP server.
 - **Sample inputs** for the tests. Swap personal data for made-up data first, and ask before copying anything confidential.
@@ -73,4 +71,4 @@ Follow the answer, not the list. Each round should build on something they just 
 
 ## Early exit
 
-The developer may say "enough, build it" at any point. List the open questions with your recommended answers and ask for one yes to all of them. Record each as an `assumption`, because they accepted a default rather than decided.
+They may say "enough, build it" at any point. Take your suggested answers, save each as an `assumption`, build, and list them in the hand-over.

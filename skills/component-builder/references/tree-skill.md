@@ -1,6 +1,6 @@
-# Question tree: skill
+# Skill
 
-Work from the top. Skip whatever the evidence already answers, and add branches this need calls for. For each question, offer options drawn from the developer's own situation.
+Use this to fill in the draft. Ask only what nobody but the developer can answer, and offer options from their own situation.
 
 ## 1. Purpose
 
@@ -44,6 +44,8 @@ Work from the top. Skip whatever the evidence already answers, and add branches 
 - How big is it? Start with `SKILL.md` alone. Add `references/` when some know-how is needed only sometimes, `scripts/` when a step must be exact, and `assets/` for their own templates.
 - Which tools or access does it need, and do all their coding agents have them?
 - Who keeps it up to date, and what would make it wrong?
+
+Frontmatter: `name` and `description`. `invocation: manual` if it should start only when called by name.
 
 ## Traps to raise early
 
