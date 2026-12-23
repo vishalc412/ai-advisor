@@ -32,12 +32,14 @@ The request, exactly as a developer would type it
 ```markdown
 ---
 type: llm
-focus: trace
+focus: last_message
 weight: 1
 ---
 
 The report names the service that still accepts plain HTTP.
 ```
+
+`focus` is what the judge gets to read: `last_message` is the closing answer. **For a job that saves a file, name the file:** `focus: {source: file, path: releases/2026-12.md}`. Otherwise the judge never sees it and fails good work. Avoid `trace`, a shortened log.
 
 For `should-trigger`, add a grader with `type: tool_used`, `tool: Skill`, `arm: with-only` and `input_match: '"skill"\s*:\s*"(?:[\w-]+:)?<name>"'`. For `should-not-trigger`, use the same with `min: 0`, `max: 0` and `arm: both`. For an agent, use `tool: Agent` and `subagent_type` in place of `skill`.
 
