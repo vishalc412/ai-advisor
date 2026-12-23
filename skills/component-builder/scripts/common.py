@@ -18,6 +18,9 @@ MARK = re.compile(r"[ \t]*<!--\s*([EDL]\d+(?:[\s,;]+[EDL]\d+)*)\s*-->", re.I)
 FENCE = re.compile(r"^\s*(```+|~~~+)")
 
 
+TOOL = re.compile(r"mcp__[\w*-]+?__[\w*.-]+")  # how a coding agent names the tool of a connected server
+
+
 class Problem(Exception):
     """An expected failure, shown to the caller without a traceback."""
 
@@ -33,6 +36,8 @@ def read_text(path):
 def valid_name(name):
     if len(name) > 64 or not NAME.fullmatch(name):
         raise Problem("name must be 1-64 lowercase letters, digits and single hyphens: %r" % name)
+    if name == "shared-instructions":
+        raise Problem("%s is a name this tool uses itself; pick another one" % name)
     return name
 
 

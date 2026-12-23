@@ -27,7 +27,7 @@ Suggest an answer to every question, so that "yes" is enough. Under 200 words a 
 ## Where to start
 
 - They only called you, or said hello: [references/welcome.md](references/welcome.md).
-- "Audit", "optimize", "review" or "improve" something that exists: [references/audit.md](references/audit.md) replaces steps 1 to 3.
+- "Audit", "optimize", "review" or "improve" something that exists: [references/audit.md](references/audit.md) replaces steps 1 to 5.
 - `.ai-advisor/<name>/` exists for this: read its `DECISIONS.md` and continue from there. It disappointed them in use: step 6.
 - "skill", "agent" or "MCP" in the request is a first idea, still open to a better fit.
 
@@ -55,13 +55,13 @@ Read [references/building.md](references/building.md) and the file for its kind:
 1. Write `.ai-advisor/<name>/design.json`: what you agreed, and the tests.
 2. Write the component in `.ai-advisor/<name>/src/`.
 3. Run `make.py <name> --hosts <list>`. It checks everything, builds it for each coding agent, and attacks the locks. Fix every ERROR and run it again.
-4. Run the check it prints.
+4. Run the check it prints. A skill, agent or instruction file has none: say that nobody has tried it yet.
 
 Done when: the files are in the project, and the check passed or you say why not.
 
 ## 5. Hand over
 
-Short, as in [references/building.md](references/building.md): what they have now, what to type in **their** coding agent, what you assumed, what only they can do, and one offer. Never call it proven, secure or perfect.
+Short, as in [references/building.md](references/building.md): what they have now, what to type in **their** coding agent, what you assumed, what only they can do, and one offer: to measure it (only a skill, an agent or instructions), or one real try. Never call it proven, secure or perfect.
 
 ## 6. Prove it, and learn from use
 

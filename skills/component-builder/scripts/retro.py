@@ -20,7 +20,7 @@ import record as records  # noqa: E402
 import sessions  # noqa: E402
 from common import (HOME, ROUND, SOURCE_FILE, STANDARDS, Problem, as_list, home, in_round, load, run, split_frontmatter,  # noqa: E402
                     strip_marks, workspace)
-from formats import ACCESS, parse_hosts  # noqa: E402
+from formats import ACCESS, GETS, parse_hosts  # noqa: E402
 
 JUNK = (".DS_Store", "Thumbs.db", "desktop.ini")  # file managers write these by themselves
 WIDENS = ("connections", "skills", "allowed-tools")
@@ -226,7 +226,7 @@ def forbidden(root, record):
         now, was = split_frontmatter(text)[0], split_frontmatter(before[path])[0]
         if now.get("access", "read") not in ACCESS:
             out.append("%s: access must be one of: %s" % (path, ", ".join(ACCESS)))
-        elif ACCESS.index(now.get("access", "read")) > ACCESS.index(was.get("access", "read")):
+        elif not set(GETS.get(now.get("access", "read"), ACCESS)) <= set(GETS.get(was.get("access", "read"), ACCESS)):
             out.append("%s: access goes from %s to %s" % (path, was.get("access", "read"), now["access"]))
         if was.get("invocation") and was["invocation"] != now.get("invocation"):
             out.append("%s: invocation was %s" % (path, was["invocation"]))

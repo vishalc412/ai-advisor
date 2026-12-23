@@ -50,7 +50,7 @@ Use [consequences.md](consequences.md). If they keep something you would drop, s
 
 ## 5. Do it
 
-- **Instruction files**: edit in place, right after their pick. The plan showed the new text, or its outline when it is long. In the hand-over, list every rule you removed and why, so nothing disappears unseen.
+- **Instruction files**: edit in place, right after their pick. Never with `make.py`: it adds a section, and the old rules stay. The plan showed the new text, or its outline when it is long. In the hand-over, list every rule you removed and why, so nothing disappears unseen.
 - **A new skill, script, agent or lock** in the plan: build it in the same turn with [building.md](building.md). Its draft was part of the plan, so the same yes covers it.
 - **Built by AI Advisor**: change `.ai-advisor/<name>/src/` and build again.
 

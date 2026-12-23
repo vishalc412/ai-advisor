@@ -22,6 +22,9 @@ LISTERS = {"glob", "ls", "list_directory"}
 WRITERS = {"edit", "write", "notebookedit", "multiedit", "replace", "write_file", "create", "apply_patch", "delete"}
 QUIET = {"websearch", "webfetch", "web_search", "web_fetch", "google_web_search", "todowrite", "askuserquestion", "skill"}
 PROSE = {"content", "text", "body", "message", "description", "prompt", "title", "query", "old_string", "new_string", "comment"}
+NAMES = {"repo", "repository", "owner", "branch", "label", "labels", "assignee", "subagent_type", "agent_type"}  # what these hold is no path
+REMOVES = re.compile(r"delete|remove|move|rename|trash|rmdir|unlink")
+TWINS = {"--force": "f", "--recursive": "rR", "--delete": "d", "--all": "a", "--yes": "y"}  # the short form most programs have for it
 PATH_KEYS = ("file_path", "filePath", "path", "notebook_path", "dir_path", "absolute_path", "paths", "include", "target_file", "target_notebook",
              "relative_workspace_path", "target_directory")
 UNKNOWN = "\x06"  # stands for text only the shell will know, such as an unset variable
@@ -731,18 +734,50 @@ def quote(words):
     return " ".join("'%s'" % w.replace("'", "'\\''") for w in words)
 
 
+def letters(words):
+    """The short form of every option in use, whichever way it was written."""
+    args, out = words[1:], set()
+    longs = [a.split("=")[0] for a in args if a.startswith("--") and len(a) > 4]
+    for arg in args:
+        out |= set(arg[1:]) if re.fullmatch(r"-[A-Za-z]+", arg) else set()
+    out |= {c for name, short in TWINS.items() if any(name.startswith(a) for a in longs) for c in short}
+    if os.path.basename(words[0]) in ("git", UNKNOWN):
+        if "push" in args and any(a.startswith(("+", "--force", "--mirror")) for a in args):
+            out.add("f")  # +main and --force-with-lease also write over what is there
+        if "push" in args and any(a.startswith(("--mirror", "--prune")) or a.startswith(":") and len(a) > 1 for a in args):
+            out.add("d")
+        if "commit" in args and any(len(a) > 6 and "--no-verify".startswith(a) for a in longs):
+            out.add("n")
+        if "branch" in args:
+            out |= {"d", "f"} if "D" in out else {"D"} if {"d", "f"} <= out else set()
+    elif "R" in out:
+        out.add("r")
+    return out
+
+
+def uses(words, option):
+    """Is this option in use, in its long, its short or a shortened form?"""
+    name = option.split("=")[0]
+    if any(a.split("=")[0] == name or len(a) > 4 and a.startswith("--") and name.startswith(a.split("=")[0]) for a in words[1:]):
+        return True
+    if not name.startswith("--"):
+        return re.fullmatch(r"-[A-Za-z]+", name) is not None and set(name[1:]) <= letters(words)
+    short = "n" if name == "--no-verify" and "commit" in words else TWINS.get(name, "")
+    return bool(set(short) & letters(words))
+
+
 def runs(words, wanted):
     """Is this the command the lock names? Options before the subcommand do not hide it."""
     if not words or words[0] == UNKNOWN and len(wanted) < 2:
         return False
-    if words[0] != UNKNOWN and not like(os.path.basename(words[0]).lower(), wanted[0].lower()):
+    name = os.path.basename(wanted[0]).lower()  # ./scripts/deploy.sh is also started as deploy.sh, or by its full path
+    if words[0] != UNKNOWN and not like(os.path.basename(words[0]).lower(), name if name.strip("*") else wanted[0].lower()):
         return False
-    args, rest = words[1:], [w for w in wanted[1:] if not w.startswith("-")]
-    short = {c for a in args if re.fullmatch(r"-[A-Za-z]+", a) for c in a[1:]}
-    for option in (w for w in wanted[1:] if w.startswith("-")):
-        if not any(a.split("=")[0] == option for a in args) and not (
-                re.fullmatch(r"-[A-Za-z]+", option) and set(option[1:]) <= short):
-            return False
+    args, rest = [re.sub(r"^\./", "", w) for w in words[1:]], [re.sub(r"^\./", "", w) for w in wanted[1:] if not w.startswith("-")]
+    if not all(uses(words, w) for w in wanted[1:] if w.startswith("-")):
+        return False
+    if words[0] in ("git", UNKNOWN) and "push" in args:
+        args = [a.lstrip("+") for a in args]
     after_option = False
     for arg in args:
         if not rest:
@@ -971,7 +1006,9 @@ def shell_breaks(call, rule):
             text = program(c)
             others = STARTS_OTHERS.search(re.sub(r"/[a-z]*\.exec\(", "", text)) or "`" in text and re.match(r"perl|ruby|php", c.first)
             bits = re.findall(r"[\w./*-]+", text) if others else []
-            if runs(c.words, match.split()) or any(runs(bits[i:], match.split()) for i in range(len(bits))):
+            file = match.split()[0]
+            if runs(c.words, match.split()) or ("/" in file or "." in file) and (c.first in INTERPRETERS or CODE.match(c.first)) and runs(
+                    [w for n, w in enumerate(c.words) if n and (n > 1 or not w.startswith("-"))], match.split()) or any(runs(bits[i:], match.split()) for i in range(len(bits))):
                 return True
         elif (changes(call, c, match, rule.get("own")) if kind == "change" else reads(call, c, match)):
             return True
@@ -1018,7 +1055,7 @@ def same_tool(tool, match):
 
 def breaks(call, rule):
     tool, kind = call.tool.lower(), rule["kind"]
-    short = re.split(r"__|/", tool)[-1]
+    short = re.split(r"__|[/:]", tool)[-1]
     if kind == "tool":
         return same_tool(tool, rule["match"].lower())
     known = READERS | SEARCHERS | LISTERS | WRITERS | QUIET
@@ -1033,6 +1070,9 @@ def breaks(call, rule):
                 return True
     if tool in SHELLS or kind in ("run", "unlock") or tool in QUIET or short in LISTERS:
         return False
+    if kind == "change" and REMOVES.match(short) and any(  # a folder goes with everything in it
+            call.reaches(s, rule["match"], None, True) for s in call.strings(skip=PROSE | NAMES) if len(s) < 1000 and "\n" not in s):
+        return True
     if tool in SEARCHERS:
         return kind == "read" and search_breaks(call, rule)
     if tool in READERS:  # read_many_files takes folders and wildcards
@@ -1043,7 +1083,7 @@ def breaks(call, rule):
         return any(call.inside(p, rule["match"]) for p in call.paths())
     if kind == "change" and (short in READERS | SEARCHERS or re.match(r"(?:read|get|list|search|view)(?:_|$)", short)):
         return False
-    return any(call.inside(s, rule["match"]) for s in call.strings(skip=PROSE) if len(s) < 1000 and "\n" not in s)
+    return any(call.inside(s, rule["match"]) for s in call.strings(skip=PROSE | NAMES) if len(s) < 1000 and "\n" not in s)
 
 
 def main():

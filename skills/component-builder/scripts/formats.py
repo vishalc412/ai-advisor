@@ -11,7 +11,8 @@ from common import OLD_NAMES, Problem, as_list, plain_name, quoted, read_text, r
 
 DATA = json.loads((Path(__file__).resolve().parent / "hosts.json").read_text(encoding="utf-8"))
 HOSTS = DATA["hosts"]
-ACCESS = ("read", "edit", "run", "all")
+ACCESS = ("read", "check", "edit", "run", "all")
+GETS = {"read": ("read",), "check": ("read", "run"), "edit": ("read", "edit"), "run": ("read", "edit", "run")}  # which tools come with each
 TOOLS = {
     "claude": {"read": ["Read", "Grep", "Glob"], "edit": ["Edit", "Write"], "run": ["Bash"],
                "web": ["WebSearch", "WebFetch"], "server": "mcp__%s__*"},
@@ -42,7 +43,7 @@ def tools(style, access, connections):
     if access == "all":
         return None
     names, out = TOOLS[style], []
-    for level in ACCESS[:ACCESS.index(access) + 1]:
+    for level in GETS[access]:
         out += names[level]
     for item in connections:
         out += names["web"] if item == "web" else [names["server"] % item]
@@ -52,7 +53,7 @@ def tools(style, access, connections):
 def check_agent_fields(fields):
     errors = ["AGENT.md: unknown field %r" % f for f in sorted(set(fields) - AGENT_FIELDS)]
     if fields.get("access") not in ACCESS:
-        errors.append("AGENT.md: needs access: read, edit, run or all")
+        errors.append("AGENT.md: needs access: read, check, edit, run or all")
     if fields.get("model", "inherit") not in TIERS:
         errors.append("AGENT.md: model must be %s; name an exact model with model-<coding agent>" % ", ".join(TIERS))
     if fields.get("effort", "low") not in EFFORT:
@@ -75,13 +76,13 @@ def agent_file(host, fields, body):
         head += ["model = %s" % quoted(exact)] if exact else []
         head += ["model_reasoning_effort = %s" % quoted(effort)] if effort else []
         if access != "all":
-            head.append("sandbox_mode = %s" % quoted("read-only" if access == "read" else "workspace-write"))
+            head.append("sandbox_mode = %s" % quoted("read-only" if access in ("read", "check") else "workspace-write"))
         safe = body.replace("\\", "\\\\").replace('"""', '""\\"')
         safe = re.sub("[\x00-\x08\x0b-\x1f\x7f]", lambda m: "\\u%04x" % ord(m[0]), safe)
         return "\n".join(head) + '\ndeveloper_instructions = """\n%s"""\n' % (safe if safe.endswith("\n") else safe + "\n")
     head = ["name: %s" % plain_name(name), "description: %s" % description]
     if style == "cursor":
-        head += ["readonly: true"] if access == "read" else []
+        head += ["readonly: true"] if access in ("read", "check") else []
     else:
         allowed = tools(style, access, connections)
         if allowed is not None:
@@ -115,7 +116,11 @@ def agent_notes(hosts, fields):
          "cannot load skills into an agent, so its instructions must name them"),
         (access == "edit" and "codex" in hosts and HOSTS["codex"]["label"], "editing also allows commands in the workspace"),
         (access in ("edit", "run") and "cursor" in hosts and HOSTS["cursor"]["label"],
-         "only read access can be limited, so this agent gets the default tools"),
+         "only read and check can be limited, so this agent gets the default tools"),
+        (access == "check" and those(lambda h: h in native & {"claude", "copilot", "gemini"}),
+         "it has no tool to edit, but a command can still change a file. Name the commands it may run in its instructions, and lock what must not change"),
+        (access == "check" and those(lambda h: h in ("codex", "cursor")),
+         "commands run in its read-only mode, so a test that writes a file may fail there"),
         (connections and access != "all" and those(lambda h: h in ("codex", "cursor")),
          "connections are not limited to the ones you listed"),
     ]

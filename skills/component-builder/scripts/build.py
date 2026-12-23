@@ -218,7 +218,7 @@ def substance(root, main, text, record, used):
     elif vague:
         warnings.append("%s: general advice that the model already has (line %s); replace it with your own rule or delete it" % (
             main, ", ".join(map(str, vague[:5]))))
-    for level, what in audit.commands(root, Path(root).resolve() / "SKILL.md", text):
+    for level, what in audit.commands(root, Path(root).resolve() / "SKILL.md", text, workspace(root, record["name"]) / "src"):
         (errors if level == audit.FIX else warnings).append("%s: %s" % (main, what))
     return errors, warnings
 
@@ -243,9 +243,7 @@ def project_files(source, root, kind):
             errors.append("files/%s: this place belongs to git, to AI Advisor or to a coding agent's settings; put the file somewhere else" % path)
             continue
         out[path] = file.read_bytes()
-        text = check.as_text(out[path])
-        if text and audit.KEY.search(text):
-            errors.append("files/%s: seems to contain a key or a password; read it from an environment variable instead" % path)
+        errors += ["files/%s: %s" % (path, why) for why in check.secrets(check.as_text(out[path]) or "")]
     if kind == "script" and not out:
         errors.append("write the script under %s, at the path it should get in the project, such as files/scripts/check.py" % (top.parent / "files"))
     return out, errors
@@ -275,10 +273,18 @@ def try_it(done, hosts, folder):
         print("\nTRY IT, in a new chat:\n%s" % "\n".join(dict.fromkeys(rows)))
         if ask:
             print("  For example: %s" % (ask if len(ask) < 200 else ask[:199].rsplit(" ", 1)[0] + " …"))
-    tries = ["python3 -I \"%s\" try %s%s" % (Path(connect.__file__).resolve(), record["name"], " --part " + p["name"] if len(parts) > 1 else "")
-             for p in parts if p["kind"] == "mcp"]
+    promised = {name: spec.get("tools") or ["<tool>"] for name, spec in done["servers"] if spec.get("command")}
+    tries = ["python3 -I \"%s\" try %s%s --call %s --with '{…}'   (fill in real values)" % (
+        Path(connect.__file__).resolve(), record["name"], " --part " + p["name"] if len(parts) > 1 else "", promised[p["name"]][0])
+             for p in parts if p["name"] in promised]
     if record.get("check") or tries:
         print("\nNOW RUN THIS, and show the developer the result:\n  %s" % "\n  ".join(tries + ([record["check"]] if record.get("check") else [])))
+    else:
+        print("\nNOT TRIED YET: there is no command that checks this kind. It is known to work once somebody has used it")
+    measured = {"skill", "agent", "instructions"} & done["kinds"]
+    if not measured or done["servers"]:
+        print("NOTE  prove.py cannot measure %s, so do not offer that; offer one real try instead" % (
+            "this kind" if not measured else "a skill together with its server, because it starts no servers"))
 
 
 def blind_graders(folder):
@@ -344,13 +350,20 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def write(root, folder, out, shared, replace, dry, hosts, unlocked=False, sections=()):
+def write(root, folder, out, shared, replace, dry, hosts, unlocked=False, remember=()):
     """Write files, but never over someone else's work unless --replace was given."""
     state = folder / "built.json"
     built = read_json(state) if state.is_file() else {}
-    clashes, stale, left = [], [], []
+    clashes, stale, left, spots = [], [], [], {}
     for path, data in out.items():
         target = root / path
+        loose = next((p for p in (target, *target.parents) if p.is_symlink() and not p.exists()), None)
+        if loose:
+            raise Problem("%s is a link to something that is not there; repair it or delete it. Nothing was written" % loose)
+        twin = spots.setdefault(os.path.realpath(target), path)
+        if out[twin] != data:
+            raise Problem("%s and %s are one file here, because of a link, but their coding agents need a different text. Make them two files, or build "
+                          "for one of the two. Nothing was written" % (twin, path))
         over = next((p for p in target.parents if p.exists() and not p.is_dir()), None)
         if over or target.is_dir():
             raise Problem("%s is in the way: %s has to be a %s. Nothing was written" % (over or target, over or target, "folder" if over else "file"))
@@ -365,11 +378,15 @@ def write(root, folder, out, shared, replace, dry, hosts, unlocked=False, sectio
         if path not in out and (gone or any(path.startswith(f + "/") for f in folders)) and (root / path).is_file():
             (stale if digest((root / path).read_bytes()) == built[path] else clashes).append(path)
         elif path not in out and (root / path).is_file():  # from other coding agents, or from a part that is gone
-            ours = path.startswith(tuple(places(hosts))) and digest((root / path).read_bytes()) == built[path]
+            ours = path + "#file" not in built and path.startswith(tuple(places(hosts))) and digest((root / path).read_bytes()) == built[path]
             (stale if ours else left).append(path)
     if clashes and not replace:
         raise Problem("these files exist and were not written by this build, or were edited since:\n  %s\n"
                       "Show the user, then use --replace only if they agree" % "\n  ".join(clashes))
+    stale += [p for p in clashes if p not in out]
+    twice = {os.path.realpath(root / p): p for p in reversed(stale)}  # through a link, one file can have two names
+    built = {k: v for k, v in built.items() if k not in stale or k in twice.values()}
+    stale = [p for p in twice.values() if os.path.realpath(root / p) not in spots]
     blocked = [] if dry else [p for p in [*out, *stale] if not may_write(root / p)]
     if blocked:
         raise Problem("this command may not write to:\n  %s\nNothing was written. A sandbox does this. Ask the developer to allow this one command, or to "
@@ -383,6 +400,10 @@ def write(root, folder, out, shared, replace, dry, hosts, unlocked=False, sectio
             if not dry:
                 (root / path).unlink()
                 built.pop(path)
+                for up in list((root / path).parents)[:-1]:  # a skill's folder goes too, but not the folder of all skills
+                    if len(up.relative_to(root).parts) < 3 or up.is_symlink() or any(up.iterdir()):
+                        break
+                    up.rmdir()
         for path, data in out.items():
             print("%s %s" % ("would write" if dry else "wrote", path))
             if not dry:
@@ -395,7 +416,8 @@ def write(root, folder, out, shared, replace, dry, hosts, unlocked=False, sectio
                 if path not in shared:
                     built[path] = digest(data)
         if not dry:
-            built = dict({k: v for k, v in built.items() if "#" not in k}, **{k: "section" for k in sections})
+            carried = {k: v for k, v in built.items() if k.endswith("#file") and k[:-5] in built}
+            built = {**{k: v for k, v in built.items() if "#" not in k}, **carried, **dict(remember)}
             state.write_text(json.dumps(built, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     except OSError as error:  # a full disk, for example: everything goes back to how it was
         lost = [p for p, data in first.items() if not put_back(root / p, data)]
@@ -442,11 +464,14 @@ def clear_out(root, record, parts, result):
     state = workspace(root, record["name"]) / "built.json"
     before = {k.partition("#")[2] for k in (read_json(state) if state.is_file() else {}) if "#" in k}
     now = {p["name"] for p in parts if p["kind"] in ("instructions", "hook")}
+    theirs = {}
     mine = before | {record["name"]} | {p["name"] for p in parts}
     others = set()
     for file in workspace(root, record["name"]).parent.glob("*/record.json"):
         if file.parent.name != record["name"]:
             others.add(file.parent.name)
+            built = file.parent / "built.json"
+            theirs.update({k: file.parent.name for k in (read_json(built) if built.is_file() else {})})
             try:
                 others |= {p["name"] for p in read_json(file).get("parts", [])}
             except Problem:  # not this build's concern
@@ -459,9 +484,11 @@ def clear_out(root, record, parts, result):
             else:
                 result["notes"].append("%s has a section named %s that belongs to no saved component; delete it if it is no longer wanted" % (path, name))
     result["sections"] = {"%s#%s" % (p, n) for p, parts_ in result["shared"].items() for n, text in parts_ if text and n != "shared-instructions"}
+    result["errors"] += ["%s already has a section named %s, from the component %s; give this one another name" % (*k.split("#"), theirs[k])
+                         for k in sorted(result["sections"] & set(theirs))]
 
 
-def prepare(root, name, hosts):
+def prepare(root, name, hosts, replace=False):
     """Check and render every part. Nothing is written here."""
     record = load(root, name)
     blocked = records.blockers(record)
@@ -535,7 +562,7 @@ def prepare(root, name, hosts):
         result["notes"] += [prefix + n for n in notes]
         result["out"].update(out)
     for lock in record.get("locks", []):
-        if lock["id"] not in used and record["kind"] != "hook":
+        if lock["id"] not in used and result["texts"]:
             result["warnings"].append("no line in the source mentions this limit, so the agent only learns of it when it is "
                                       "stopped: %s; add it, marked <!-- %s -->" % (lock["rule"], lock["id"]))
     unheld = [h for h in hosts if locks.rules(record) and (not locks.settings_path(h, name) or any(locks.beyond(h, r) for r in locks.rules(record)))]
@@ -549,43 +576,63 @@ def prepare(root, name, hosts):
     result["notes"] += notes
     result["errors"] += check_cases(folder / "evals", result["kinds"])
     result["warnings"] += blind_graders(folder / "evals") + missing_files(folder / "evals")
-    for server, spec in result["servers"] if not result["errors"] else ():  # a lock may use the same settings file
-        result["settings"], notes = connect.connected(root, server, spec, hosts, result["settings"])
+    state = folder / "built.json"
+    built = read_json(state) if state.is_file() else {}
+    result["remember"] = {k: v for k, v in built.items() if connect.SERVERS in k}
+    if not result["errors"] and (result["servers"] or result["remember"]):  # a lock may use the same settings file
+        result["settings"], notes, result["remember"] = connect.connected(root, result["servers"], hosts, result["settings"], built, replace)
         result["notes"] += notes
+    result["remember"].update({"%s#file" % p: "carried" for source, paths in result["carried"] for p in paths})
+    result["remember"].update({k: "section" for k in result["sections"]})
     result["warnings"] += ["%s was decided but no rule uses it" % d["id"] for d in record["decisions"]
                            if d["id"] not in used and not d["builds"] and not d["topic"].casefold().startswith(SETTINGS)]
     return result
 
 
-def build(root, name, chosen, dry=False, replace=False, unlock=False):
+def one_text(root, shared):
+    """CLAUDE.md can be a link to AGENTS.md. That is one file: it gets the text once, and no line that imports itself."""
+    first = {}
+    for path in list(shared):
+        home = first.setdefault(os.path.realpath(root / path), path)
+        if home != path:
+            both = shared[home] + [s for s in shared.pop(path) if s not in shared[home]]
+            wanted = {n for n, text in both if text}
+            shared[home] = [(n, text) for n, text in both if text or n not in wanted]
+    for path in shared:
+        if os.path.realpath(root / path) == os.path.realpath(root / "AGENTS.md"):
+            shared[path] = [(n, None if n == "shared-instructions" else text) for n, text in shared[path]]
+
+
+def build(root, name, chosen, dry=False, replace=False, unlock=False, design=False):
     """Check everything, then write. Returns (were files written, exit code)."""
     root, folder = Path(root), workspace(root, name)
     if in_round(root, name) and not dry:
         raise Problem("a round of improvement is open, and its result is not accepted yet. Close it first with retro.py keep or drop")
     hosts = formats.parse_hosts(chosen)
-    done = prepare(root, name, hosts)
+    done = prepare(root, name, hosts, replace)
     looser = locks.loosened(root, done["record"])
     if looser and dry:
         done["warnings"].append("the real build will stop, because it would take off a lock: %s" % "; ".join(looser))
     if looser and not unlock and not dry:
         raise Problem("this build would take off a lock that is in place: %s\nOnly a person does that. Ask the developer to run this "
-                      "in their own terminal:\n  python3 -I \"%s\" %s --hosts %s --unlock" % (
-                          "; ".join(looser), Path(__file__).resolve(), name, chosen))
+                      "in their own terminal:\n  python3 -I \"%s\" %s --hosts %s --unlock%s" % (
+                          "; ".join(looser), Path(__file__).resolve(), name, chosen, " --design" if design else ""))
     out, made = done["out"], {Path(p).parent.name for p in done["out"] if p.endswith("/SKILL.md")}
     for path, data in sorted(out.items()):
         if path.endswith("/SKILL.md"):
-            mine = split_frontmatter(data.decode("utf-8"))[0]["description"]
+            mine = split_frontmatter(data.decode("utf-8"))[0].get("description", "")
             home = Path(path).parent.parent
             for other, text in check.descriptions(root / home).items():
                 if other not in made and check.overlap(mine, text) >= 0.4:
                     done["warnings"].append("description is close to the existing skill %s/%s" % (home.as_posix(), other))
     if check.report(done["errors"], done["warnings"]):
         return False, 1
+    one_text(root, done["shared"])
     for path, sections in done["shared"].items():
         target = root / path
         text = read_text(target) if target.is_file() else ""
-        for name, section in sections:
-            text = merge_block(text, name, section)
+        for part, section in sections:
+            text = merge_block(text, part, section) if section or "<!-- ai-advisor:%s:start -->" % part in text or part != "shared-instructions" else text
         out[path] = as_before(target, text)
     out.update({p: as_before(root / p, t) for p, t in done["settings"].items()})
     if "AGENTS.md" in done["shared"] and b"<!-- ai-advisor:" not in out["AGENTS.md"]:  # nothing of ours is left, so nobody needs our import
@@ -595,33 +642,47 @@ def build(root, name, chosen, dry=False, replace=False, unlock=False):
                 done["shared"].setdefault(path, [])
                 out[path] = as_before(root / path, merge_block(text, "shared-instructions", None))
     done["notes"] += write(root, folder, out, {**done["shared"], **done["settings"]}, replace, dry, hosts, not locks.rules(done["record"]),
-                           done["sections"])
-    for path, mode in done["modes"].items() if not dry else ():
+                           done["remember"])
+    if dry:
+        done["notes"] += locks.elsewhere(root, done["record"], hosts)
+        for note in done["notes"]:
+            print("NOTE  %s" % note)
+        print(records.status(done["record"], records.cited(root, name)))
+        return False, 0
+    done["record"]["hosts"] = chosen
+    records.store(root, done["record"])
+    try:
+        return True, 1 if finish(root, folder, done, hosts) else 0
+    except Exception as error:  # the files are in place, so the record has to stay
+        print("PROBLEM: the files are written, but what comes after that stopped: %s. Fix it and build again" % (error if isinstance(error, Problem) else repr(error)))
+        return True, 1
+
+
+def finish(root, folder, done, hosts):
+    """After the files are written: tidy up, attack the locks, and say what to do next. Returns True when a lock fails."""
+    name = done["record"]["name"]
+    for path, mode in done["modes"].items():
         (root / path).chmod(mode)
-    for source, paths in done["carried"] if not dry else ():
+    for source, paths in done["carried"]:
         if paths:
             settle(source, paths)
     done["notes"] += locks.elsewhere(root, done["record"], hosts)
-    if not dry and (folder / "evals").is_dir():
+    if (folder / "evals").is_dir():
         (folder / "TESTS.md").write_text(test_sheet(folder / "evals", name), encoding="utf-8")
         print("wrote %s" % (folder / "TESTS.md").relative_to(root).as_posix())
-    if not dry:
-        done["record"]["hosts"] = chosen
-        records.store(root, done["record"])
     for note in done["notes"]:
         print("NOTE  %s" % note)
     failed = False
-    if not dry and not locks.rules(done["record"]):
+    if not locks.rules(done["record"]):
         locks.check(root, dict(done["record"], locks=[]), hosts)
-    if not dry and done["record"].get("locks"):
+    if done["record"].get("locks"):
         print("\nTrying to break the locks:")
         failed = locks.check(root, done["record"], hosts)
         if failed:
             print("LOCK PROBLEM: something that should hold did not, or ordinary work was stopped. Fix it before use")
     print(records.status(done["record"], records.cited(root, name)))
-    if not dry:
-        try_it(done, hosts, folder)
-    return not dry, 1 if failed else 0
+    try_it(done, hosts, folder)
+    return failed
 
 
 def main():
@@ -632,7 +693,11 @@ def main():
     p.add_argument("--dry-run", action="store_true", help="run every check and list files, but write nothing")
     p.add_argument("--replace", action="store_true", help="overwrite files this build did not write")
     p.add_argument("--unlock", action="store_true", help="for a person: allow this build to take off or change an installed lock")
+    p.add_argument("--design", action="store_true", help="take what was agreed from design.json first, as make.py does")
     args = p.parse_args()
+    if args.design:
+        import make
+        return make.make(args.root, args.name, args.hosts, args.dry_run, args.replace, args.unlock)
     return build(args.root, args.name, args.hosts, args.dry_run, args.replace, args.unlock)[1]
 
 

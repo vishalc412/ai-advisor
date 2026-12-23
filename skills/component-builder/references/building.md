@@ -57,7 +57,7 @@ If a step fails, stop there and say what is done and what is not. <!-- E3 -->
 - **Every list item ends with its source.** A marker on a heading covers what is beneath it. The build removes them. No source means general advice to delete, or a guess to add to `facts`.
 - **Description: trigger first**, in their words, because some coding agents cut it after 100 characters.
 - **Steps are actions with a check** that has a clear yes or no. Say what to do when it fails.
-- Use the project's real commands, paths and names. The build refuses a script that is not there.
+- Use the project's real commands, paths and names. Try each one: the build finds a missing script, file or `make` target, but not every mistake.
 - Give the reason where a rule looks odd. Show one real example where the format matters.
 - Read each line again: would the agent do anything different without it? If not, delete it.
 - Under 100 lines and 900 words a file. What only some runs need goes in `references/`, with a line that says when to read it.
@@ -75,7 +75,7 @@ Done: the `release` skill, for Copilot and Cursor.
 **I assumed:** a pushed tag deploys. Tell me if not.
 **Yours to do:** commit these files.
 
-Want me to measure whether it helps? That is 12 runs with Claude Code. Or use it, and tell me what it got wrong.
+Nobody has used it yet. Want me to measure whether it helps? That is 12 runs with Claude Code. Or use it, and tell me what it got wrong.
 ```
 
-Leave out lines that are empty. Pass on what the build marked NOTE, if it matters to them.
+Leave out lines that are empty. Pass on what the build marked NOTE, if it matters to them. Only a skill, agent or instruction file can be measured; for the rest, offer one real try.

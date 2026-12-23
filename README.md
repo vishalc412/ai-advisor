@@ -39,7 +39,7 @@ Or watch a whole project in about 20 seconds: `python3 demo/run_demo.py`. It is 
 3. **Judges your choice.** If your pick does not fit what you told it, it says why, once, with a better way. You have the last word.
 4. **Builds after one yes.** One command checks everything and writes the native files for each coding agent. The last lines tell you what to type there.
 5. **Turns "never" into a lock, then attacks it.** "Never touch the production files" becomes a check before every tool call. AI Advisor tries more than twenty ways around it, checks that ordinary work still passes, and shows what held and what got through.
-6. **Refuses hollow work.** A skill made of "follow best practices" does not build. Neither does one that names a command your project does not have, or a rule nobody can trace to something you said, a file or a stated assumption.
+6. **Refuses hollow work.** A skill made of "follow best practices" does not build. Neither does one with a rule nobody can trace to something you said, a file or a stated assumption, or one that runs a package script, a file or a `make` target your project does not have. These checks know the common forms, not every one.
 7. **Audits and optimizes what you have.** It finds conflicts, stale commands and repeated rules in your instruction files, skills and agents, asks what goes wrong in practice, and offers plans to choose from.
 8. **Measures, if you want.** It can run your real requests with and without the component, and says keep, trim, do not keep, or not settled. Not sure you need anything? It can try the job without help first.
 9. **Learns from what went wrong.** A real mistake becomes a failing test before anything changes. [More below](#how-it-learns).
@@ -132,7 +132,7 @@ A lock is a small Python file in `.agents/guards/`, called by the hook settings 
 
 A build writes the files in the table above, the locks in `.agents/guards/`, and one entry for each lock in the settings of the coding agents you chose, such as `.claude/settings.json`. It lists every file it wrote. While a lock is on, no coding agent can edit those settings. The only extra runs that cost anything are the trial and the comparison, and both are optional. AI Advisor shows their size first, such as "4 cases x 4 runs x 2 = 32 agent runs", and they use your own plan or key.
 
-To remove a component, first take off its locks: ask AI Advisor to unlock them, and run the line it gives you. Then delete the files listed in `.ai-advisor/<name>/built.json`, its section in `AGENTS.md` or `CLAUDE.md` if it has one, and that folder.
+To remove a component, first take off its locks: ask AI Advisor to unlock them, and run the line it gives you. Then delete the files listed in `.ai-advisor/<name>/built.json`, its section in `AGENTS.md` or `CLAUDE.md` if it has one, its entry under `mcpServers` if it is an MCP server ([where](docs/user-guide.md#files-privacy-and-removal)), and that folder.
 
 Your decisions stay in `.ai-advisor/<name>/`. Commit that folder: it explains why each rule exists. It holds your own words, so check it before making a repository public.
 
@@ -140,7 +140,7 @@ Full examples: [house rules with a trial and a lock](examples/house-rules/README
 
 ## What has been tested
 
-**Whole conversations.** For 0.9.0, twelve were held in Claude Code with Sonnet, on an invented project, with a second model answering as the developer. Each one ended with files in the project: a skill, agents, an MCP server, locks, checks in CI, a commit check and a cleaned-up `AGENTS.md`. The files came after two to four messages from the developer. Version 0.8.0 needed four to six on the eight requests that were tried with both.
+**Whole conversations.** For 0.9.0, twelve were held in Claude Code with Sonnet, on an invented project, with a second model answering as the developer. Each one ended with files in the project: a skill, agents, an MCP server, locks, checks in CI, a commit check and a cleaned-up `AGENTS.md`. The files came after two to four messages from the developer. Four were held again after the last fixes: three messages each, $0.49 to $0.73. Version 0.8.0 needed four to six on the eight requests that were tried with both.
 
 **Do the components help?** Four of them were then used in fresh sessions, on five tasks, three runs with and three without:
 
@@ -159,8 +159,8 @@ So the lock did what it promises, but the model alone rarely broke that rule. Th
 | | Plain Claude Code | AI Advisor |
 |---|---|---|
 | Files after | one message | two or three |
-| Cost | $0.13 to $0.29 | $0.35 to $0.69 |
-| Asked before building | nothing | what goes wrong and which coding agents they use, in three of the four; the lock request was already complete |
+| Cost | $0.13 to $0.29 | $0.35 to $0.73 |
+| Asked before building | nothing | what goes wrong and which coding agents they use; once it asked nothing, because the request was complete |
 | The two agents | for Claude Code only, so of no use to this team | for Copilot, Cursor and Claude Code |
 | "Watch that all rules are followed" | built the watcher, then said that the rules contradict each other, which matters more | said so first, then cleaned up the rules, locked the costly ones and added a check in CI |
 | The lock | stopped edits, not terminal commands, as it said itself | stopped both |
