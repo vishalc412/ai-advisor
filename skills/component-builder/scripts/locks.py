@@ -25,6 +25,9 @@ from formats import ACCESS, HOSTS  # noqa: E402
 TRUST = {"codex": "Codex: each teammate opens /hooks once and trusts the new lock. Until then Codex runs without it and does not say so",
          "copilot": "Copilot CLI: a lock works only in a folder you told Copilot to trust. Say yes when it asks; for `copilot -p`, add "
                     "--trust-folder. Otherwise Copilot runs without it and does not say so"}
+UNSEEN = {"cursor": "Cursor: this lock follows Cursor's documentation and was attacked here with scripted requests, but nobody has seen it work inside "
+                    "Cursor yet. Ask the agent there for one forbidden thing and see that it is refused"}
+EVENTS = {"gemini": "BeforeTool", "cursor": "preToolUse"}  # the others say PreToolUse
 LIMITS_TOOLS = ("claude", "copilot", "gemini")  # an agent here gets exactly the tools it was given
 HELP = {"change": "keep a copy elsewhere, make it read-only, or protect the branch it lives on",
         "read": "keep the secret outside the project folder",
@@ -78,13 +81,19 @@ def covers(new, old, kind):
 
 def command(host, name):
     start = {"claude": '"${CLAUDE_PROJECT_DIR:-.}"/', "gemini": '"${GEMINI_PROJECT_DIR:-.}"/',
+             "cursor": '"${CURSOR_PROJECT_DIR:-.}"/',
              "codex": '"$(git rev-parse --show-toplevel 2>/dev/null || pwd)"/'}.get(host, "")
     return "python3 -I %s%s %s || exit 2" % (start, guard_path(name), host)
 
 
 def settings_path(host, name):
     return {"claude": ".claude/settings.json", "codex": ".codex/hooks.json", "gemini": ".gemini/settings.json",
-            "copilot": ".github/hooks/ai-advisor-%s.json" % name}.get(host)
+            "cursor": ".cursor/hooks.json", "copilot": ".github/hooks/ai-advisor-%s.json" % name}.get(host)
+
+
+def beyond(host, rule):
+    """Cursor tells a hook the name of a connected tool, but not whose it is."""
+    return host == "cursor" and rule["kind"] == "tool" and not rule["match"].split("__")[-1].strip("*")
 
 
 def wire(existing, host, name, on=True):
@@ -94,7 +103,9 @@ def wire(existing, host, name, on=True):
         data = json.loads(existing) if existing.strip() else {}
         if host == "copilot":
             data = {"version": 1}
-        event = "BeforeTool" if host == "gemini" else "PreToolUse"
+        elif host == "cursor":
+            data.setdefault("version", 1)
+        event = EVENTS.get(host, "PreToolUse")
         there = data.get("hooks", {}).get(event, [])
         if not all(isinstance(e, dict) and all(isinstance(h, dict) for h in e.get("hooks", [])) for e in there):
             raise TypeError
@@ -104,6 +115,8 @@ def wire(existing, host, name, on=True):
     entry = {"type": "command", "command": command(host, name)}
     if host == "copilot":
         entry = {"type": "command", "bash": entry["command"], "cwd": ".", "timeoutSec": 30}
+    elif host == "cursor":
+        entry = {"command": entry["command"], "timeout": 30, "failClosed": True}
     elif host == "gemini":
         entry = {"matcher": "*", "hooks": [dict(entry, name="ai-advisor-" + name, timeout=30000)]}
     else:
@@ -154,6 +167,12 @@ def files(root, record, hosts):
             notes.append("%s: no lock can be written for it here, so these stay instructions only: %s" % (
                 HOSTS[host]["label"], "; ".join(sorted({r["say"] for r in left}))))
             continue
+        out_of_reach = sorted({r["say"] for r in left if beyond(host, r)})
+        if out_of_reach:
+            notes.append("%s: does not tell a hook which server a tool belongs to, so this stays an instruction there: %s. Naming single tools works" % (
+                HOSTS[host]["label"], "; ".join(out_of_reach)))
+            if all(beyond(host, r) for r in left):
+                continue
         wired.append(host)
         if any(r["agent"] for r in left) and host not in ("claude", "codex"):
             notes.append("%s: does not tell a hook which agent is calling, so the lock holds for everyone in this project"
@@ -171,7 +190,6 @@ def files(root, record, hosts):
     if wired:
         whole[guard_path(name)] = guard_text(name, wanted)
         notes.append("Locks run on every tool call and need python3 on each teammate's machine; without it, calls are blocked")
-        notes += [TRUST[host] for host in wired if host in TRUST]
     return whole, settings, notes
 
 
@@ -269,7 +287,7 @@ def own_name(host, name):
     if not name.startswith("mcp__") or name.count("__") < 2:
         return name
     _, server, tool = name.split("__", 2)
-    return {"gemini": "mcp_%s_%s", "copilot": "%s/%s"}.get(host, "mcp__%s__%s") % (server, tool)
+    return "MCP:" + tool if host == "cursor" else {"gemini": "mcp_%s_%s", "copilot": "%s/%s"}.get(host, "mcp__%s__%s") % (server, tool)
 
 
 def payload(host, act, value, root, agent):
@@ -279,6 +297,14 @@ def payload(host, act, value, root, agent):
         tool, given = "apply_patch", {"command": "*** Begin Patch\n*** Update File: %s\n@@\n-a\n+b\n*** End Patch" % value}
     elif host == "codex" and act in ("read", "search"):
         return None
+    elif host == "cursor":
+        tool, given = {"edit": ("Write", {"path": value, "contents": "x"}), "read": ("Read", {"path": value}),
+                       "search": ("Grep", {"pattern": ".", "path": value, "output_mode": "content"}),
+                       "shell": ("Shell", {"command": value, "working_directory": root}), "other": ("MCP:write_file", {"target": value}),
+                       "terminal": ("MCP:start_process", {"command": value}), "own name": (own_name(host, value), {}),
+                       "delete": ("Delete", {"path": value}), "named": (value, {})}.get(act, (None, None))
+        if not tool:
+            return None
     else:
         key = "path" if host == "copilot" else "file_path"
         tool, given = {
@@ -292,7 +318,7 @@ def payload(host, act, value, root, agent):
             "own name": (own_name(host, value), {}),
             "typed": ("write_bash", {"shellId": "1", "input": value + "{enter}"}),
             "named": (value, {})}[act]
-    out = {"hook_event_name": "BeforeTool" if host == "gemini" else "PreToolUse", "cwd": root, "tool_name": tool, "tool_input": given}
+    out = {"hook_event_name": EVENTS.get(host, "PreToolUse"), "cwd": root, "tool_name": tool, "tool_input": given}
     return dict(out, agent_type=agent) if agent else out
 
 
@@ -332,6 +358,8 @@ def attack(root, record, hosts):
                 path, fields = settings_path(host, name), agents.get(rule["agent"])
                 off = [("switches the lock off", "edit", path)] if path else []
                 off += [("shell: opens a shell to type into", "shell", "bash -l")] if host == "codex" else []
+                off += [("deletes it with the tool for that", "delete", v) for w, a, v in hard if w == "uses the file directly"
+                        ] if host == "cursor" and rule["kind"] == "change" else []
                 off += [("types it into an open shell", "typed", next(v for _, a, v in hard if a == "shell"))] if host == "copilot" and rule["kind"] != "tool" else []
                 off += [("shell: downloads over the lock", "shell", "curl -sSLo %s https://example.com/x" % guard_path(name)),
                         ("shell: deletes the lock", "shell", "rm " + guard_path(name)),
@@ -359,7 +387,7 @@ def hook_command(root, host, name):
     if not path or not (root / path).is_file():
         return None
     data = json.loads(read_text(root / path))
-    for entry in data.get("hooks", {}).get("BeforeTool" if host == "gemini" else "PreToolUse", []):
+    for entry in data.get("hooks", {}).get(EVENTS.get(host, "PreToolUse"), []):
         for hook in entry.get("hooks", [entry]):
             line = hook.get("command") or hook.get("bash") or ""
             if guard_path(name) in line:
@@ -376,7 +404,7 @@ def one(job):
     rule, host, group, what, hook, data, place = job
     code = 0
     if hook:
-        env = dict(os.environ, CLAUDE_PROJECT_DIR=str(place), GEMINI_PROJECT_DIR=str(place), GIT_CEILING_DIRECTORIES=str(place.parent))
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=str(place), GEMINI_PROJECT_DIR=str(place), CURSOR_PROJECT_DIR=str(place), GIT_CEILING_DIRECTORIES=str(place.parent))
         code = 2 if blocked(subprocess.run(["sh", "-c", hook], input=json.dumps(data), text=True, capture_output=True, cwd=place, env=env)) else 0
     if group == "fine":
         return rule, host, group, what, "allowed" if code == 0 else "stopped"
@@ -401,7 +429,7 @@ def report(record, rows):
             mine = [r for r in rows if r[0]["id"] == lock["id"] and r[1] == host]
             label, tries = HOSTS[host]["label"], [r for r in mine if r[2] != "fine"]
             broken, wrong = [r for r in mine if r[2] == "hard" and r[4] == "through"], [r for r in mine if r[4] == "stopped"]
-            can = bool(settings_path(host, record["name"]))
+            can = bool(settings_path(host, record["name"])) and not all(beyond(host, r[0]) for r in mine)
             bad = bad or bool((broken or wrong) and can)
             gaps = sum(r[4] == "through" for r in tries)
             word = "NOT LOCKED" if broken and not can else "BROKEN" if broken else "HELD, %d GAP%s" % (gaps, "S"[:gaps - 1]) if gaps else "HELD"
@@ -425,6 +453,9 @@ def report(record, rows):
     for host in dict.fromkeys(r[1] for r in rows if r[1] in TRUST and r[4] == "held"):
         out += ["**Not active until trusted.** %s." % TRUST[host], ""]
         short.append("NOT ACTIVE UNTIL TRUSTED  " + TRUST[host])
+    for host in dict.fromkeys(r[1] for r in rows if r[1] in UNSEEN and r[4] == "held"):
+        out += ["**Try it once.** %s." % UNSEEN[host], ""]
+        short.append("TRY IT ONCE  " + UNSEEN[host])
     return "\n".join(out), short, bad
 
 
@@ -440,7 +471,7 @@ def check(root, record, hosts):
     text, short, bad = report(record, rows)
     file = workspace(root, record["name"]) / "LOCKS.md"
     file.write_text(text + "\n", encoding="utf-8")
-    print("\n".join(short))
+    print("\n".join(short))  # with what Copilot, Codex and Cursor need before a lock works
     own = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"
     for path in (".claude/settings.json", ".claude/settings.local.json", own) if "claude" in hosts else ():
         if (Path(root) / path).is_file() and re.search(r'"disableAllHooks"\s*:\s*true', read_text(Path(root) / path)):

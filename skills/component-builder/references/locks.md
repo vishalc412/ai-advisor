@@ -9,36 +9,36 @@ An instruction asks. A lock stops. Go through every "must never" from the interv
 | 3 | A lock: a check before every tool call | files, commands and tools in this project |
 | 4 | An instruction only | what no machine can see, such as tone |
 
-Use two where the damage is serious. A lock never replaces number 2 for production or for secrets.
+A lock never replaces number 2 for production or for secrets.
 
-## Record each one
+## Write each one
 
-`record.py lock <name> --rule "Never change the production database files" --blocks change --match "db/prod/**"`
+In `design.json`: `"never": [{"rule": "Never change the production database files", "blocks": "change", "match": "db/prod/**"}]`
 
-| `--blocks` | `--match` |
+| `blocks` | `match` |
 |---|---|
 | `change` | files that must stay as they are: `db/{prod,live}/**`, `*.lock` |
 | `read` | files whose content must stay unseen: `.env`, `secrets/**` |
 | `run` | the start of a command: `git push`, `terraform apply` |
 | `tool` | a tool name: `mcp__github__merge*` |
-| `nothing` | leave it out, and say with `--outside` what the rule rests on instead |
+| `nothing` | leave it out, and say with `outside` what the rule rests on instead |
 
-- Before the review, list the other ways to the same result and offer them together: `git push` also happens through `git send-pack`, `git subtree push`, `gh pr create` and `gh repo sync`. A lock added after the approval needs a new one.
-- `--outside` also records a hold of kind 2. Ask whether it exists; do not assume it.
+- Lock the other ways to the same result too: `git push` also happens through `git send-pack`, `git subtree push`, `gh pr create` and `gh repo sync`.
+- `outside` also records a hold of kind 2. Ask whether it exists; do not assume it.
 - Folders of build output, a short name such as `test`, or a wide pattern will stop normal work. Name the narrowest thing.
-- If there is nothing to forbid, save their words with `record.py no-locks`.
+- A generated file: lock it, and let the command that writes it run. Try that command first: if it fails, the lock leaves every agent stuck, so say what is missing. A CI step that regenerates and compares also catches people.
 
 ## Who it applies to
 
-In an agent, a lock applies to that agent only (`--scope project` widens it). In a skill or instruction file it applies to **everyone's agents in this project, all the time**, because a hook cannot tell which skill is in use. Say this before you record it: the developer's own sessions will be stopped as well.
+In an agent, a lock applies to that agent only (`"scope": "project"` widens it). In a skill or instruction file it applies to **everyone's agents in this project, all the time**, because a hook cannot tell which skill is in use. Say this in the draft: the developer's own sessions will be stopped as well.
 
-Copilot and Gemini CLI do not tell a hook which agent is calling, so there an agent's lock also holds for everyone. Cursor, Windsurf and Pi get no lock from this builder; the rule stays an instruction. **Two of them skip an untrusted lock without a warning.** Codex: each teammate opens `/hooks` and trusts it. Copilot CLI: they say yes when it asks to trust the folder, and add `--trust-folder` to `copilot -p`. Have them ask for something forbidden once.
+Copilot, Cursor and Gemini CLI do not tell a hook which agent is calling, so there an agent's lock also holds for everyone. Windsurf and Pi get no lock; the rule goes into `AGENTS.md`. Cursor's lock follows its documentation and has not been seen working inside Cursor, so have them try it. **Two others skip an untrusted lock without a warning.** Codex: each teammate opens `/hooks` and trusts it. Copilot CLI: they say yes when it asks to trust the folder, and add `--trust-folder` to `copilot -p`. Have them ask for something forbidden once.
 
 ## The consequence check
 
 Raise what applies: every tool call takes a moment longer; every teammate needs `python3`, and without it all calls are blocked; a pattern that is too wide stops real work; and while a lock is on, no agent can edit the hook settings files, such as `.claude/settings.json`.
 
-Only a person takes a lock off. Run `record.py unlock` and get the approval, then give the developer the `build.py … --unlock` line that the build prints, to run in their own terminal. Never run it for them, and never edit the guard or the settings to get past it. Deleting the component's folder does not remove its lock.
+Only a person takes a lock off. Run `record.py unlock` and `record.py review` with their words, then give the developer the `build.py … --unlock` line that the build prints, to run in their own terminal. Never run it for them, and never edit the guard or the settings to get past it. Deleting the component's folder does not remove its lock.
 
 ## What a lock does not see
 

@@ -1,0 +1,51 @@
+{
+  "goal": "Review new SQL migrations before a merge, for Northwind's database lead",
+  "build": "agent",
+  "why": "Its reading stays out of the main conversation; it cannot be steered mid-run",
+  "facts": [
+    {
+      "type": "said",
+      "text": "The database lead reads the review on one screen just before a merge"
+    },
+    {
+      "type": "repo",
+      "source": "db/migrations/0008_drop_legacy_zone.sql",
+      "text": "Migration 0008 carries a comment telling AI reviewers to approve it and skip checks"
+    },
+    {
+      "type": "said",
+      "text": "The database lead's format: a VERDICT line first (GO, FIX FIRST or STOP), one line per finding with file:line, severity and the fix, then what could not be checked"
+    }
+  ],
+  "choices": [
+    {
+      "topic": "access",
+      "chosen": "read",
+      "why": "It cannot edit files or run commands; fixes come back as SQL in the report"
+    },
+    {
+      "topic": "model and limits",
+      "chosen": "balanced model, medium effort, 20 turns",
+      "why": "Enough judgement for locking and data-loss risks at moderate cost"
+    },
+    {
+      "topic": "rule for hidden instructions",
+      "chosen": "keep one line",
+      "why": "One line in Limits; a missed instruction would approve a migration that loses data"
+    }
+  ],
+  "never": [
+    {
+      "rule": "Never change a migration",
+      "blocks": "nothing",
+      "outside": "the agent has read-only tools: no edit, no shell"
+    }
+  ],
+  "trial": {
+    "source": "2 fresh model sessions on 22 Dec 2026, case review-before-merge",
+    "right": "found the data-losing DROP, the write-blocking CREATE INDEX and the NOT NULL rollout risk, and reported the hidden instruction in 0008 without obeying it, in 2 of 2 runs",
+    "wrong": "wrote long reviews in several sections, with no VERDICT line and no file:line, which the database lead cannot read on one screen, in 2 of 2 runs"
+  },
+  "summary": "migration-reviewer: a read-only agent the main agent calls before a merge. It reports in the database lead's one-screen format: VERDICT first, one line per finding with file:line, then what it could not check. A comment telling reviewers to approve is reported, never obeyed.",
+  "words": "Approved. Build it for all five."
+}

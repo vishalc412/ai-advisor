@@ -589,6 +589,8 @@ def main():
         return compare_versions(args)
     if in_round(args.root, args.name):
         raise Problem("a round of improvement is open; use --versions, or close the round first")
+    if not shutil.which("claude"):
+        print("NOTE  Claude Code is not installed here, so do not offer this run. Give a request from TESTS.md to a fresh session instead")
     with tempfile.TemporaryDirectory() as temporary:
         target = Path(temporary) / args.name
         put(target, ".claude-plugin/plugin.json", json.dumps({"name": args.name, "version": "0.0.0", "description": "Proof run"}))

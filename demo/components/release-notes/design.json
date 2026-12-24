@@ -1,0 +1,36 @@
+{
+  "goal": "Write Northwind's monthly partner release notes from merged pull requests",
+  "build": "skill",
+  "why": "It loads only when release notes are asked for, and costs nothing in other tasks",
+  "facts": [
+    {
+      "type": "said",
+      "text": "Release notes go to partners each month, written from the merged pull requests"
+    },
+    {
+      "type": "said",
+      "text": "Security team rule: a security fix gets one line in the notes; how it worked and who reported it go in an advisory 30 days later"
+    },
+    {
+      "type": "example",
+      "source": "releases/2026-11.md",
+      "text": "Last month's notes: Action needed, New, Fixed; one line per change; ticket id at the end"
+    },
+    {
+      "type": "said",
+      "text": "Pull requests labelled internal are left out; a breaking change goes under Action needed with its date"
+    },
+    {
+      "type": "failure",
+      "source": "trial without help, 22 Dec 2026",
+      "text": "Without help, both runs explained in the public notes how the API key flaw could be used"
+    }
+  ],
+  "trial": {
+    "source": "2 fresh model sessions on 22 Dec 2026, case december-notes",
+    "right": "copied last month's layout, left out the two internal pull requests, put the price_cents change under Action needed with 15 January 2027, ended each line with its ticket, 2 of 2 runs",
+    "wrong": "described how the API key flaw worked (mixed-case keys skipped the rate limit) and that a partner reported it, in 2 of 2 runs"
+  },
+  "summary": "release-notes: a skill for the monthly partner notes. The model already copies the layout, drops internal pull requests and dates breaking changes, so the skill holds one rule: each security fix is one line, with how it worked left to the advisory. A person reads the notes before they go out.",
+  "words": "Yes, that's the one thing it got wrong. Build it."
+}

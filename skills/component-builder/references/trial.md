@@ -1,43 +1,29 @@
 # Try it without help first
 
-Most of what people ask for, the model already does. A trial shows which part it does not, before anyone writes a rule.
+An extra, for when nobody can say what goes wrong today, or they want proof before they build. It shows what the model already does, so that you build only the rest. It costs money and some minutes, so offer it in one line under the options, never as a condition:
 
-## 1. Write the cases
+> Not sure it is needed? I can first run 3 requests without it (9 runs, about 5 minutes) and build only what goes wrong.
 
-Follow [testing.md](testing.md). For the trial, the cases tagged `output` matter: a real or hard input, and one check for each thing the developer cares about. Put sample files in the case's `fixtures/` folder.
+Do not offer it when they told you what went wrong, for a lock or a script, or without Claude Code on this machine.
 
-Write the request the way they would type it today, without telling the model how to do the job. A request that already contains the rules hides the gap.
+## Run it, after a yes
 
-If a line in `.ai-advisor/STANDARDS.md` fits this job, add a case for it too. Write the rule only if that case fails, and record the line as `repo` evidence.
+1. Write `design.json` with `goal`, `build` and `tests`: real or hard requests, as they would type them, without a word on how to do the job. A request that contains the rules hides the gap.
+2. `make.py <name> --tests-only`, then `prove.py <name> --before --yes`. Add `--model` for the model they work with, because a stronger one hides gaps.
+3. Open the failed runs before you trust them. A badly worded check fails good work.
 
-Show them the checks, and ask: "If it passed all of these, would you be happy?" Fix the checks until the answer is yes.
+`make.py` keeps the result when you build. Never fill in a result you expect.
 
-## 2. Offer the run
-
-`prove.py <name> --before` prints how many agent runs it takes. Say that number and what it is for, and wait for a yes. Then add `--yes`. Use the model they work with (`--model`), because a stronger one hides gaps.
-
-| They say | Do |
-|---|---|
-| yes | run it; the script saves the gap in the record |
-| no | `record.py no-trial --words "…"`, and say that some rules may not be needed |
-| no Claude Code here | give one or two cases to a fresh session of their agent, then `record.py trial --wrong "…" --right "…" --source "…"` |
-
-Never fill in a result you expect.
-
-## 3. Read the gap
-
-Open the failed runs before you trust them, because a badly worded check fails good work. Then:
+## Read the gap
 
 | The model got wrong | Build |
 |---|---|
-| nothing | recommend not building. If they agree, record it with `decide --builds nothing` and stop. If they still want it, use `decide --topic "worth building" --recommended no --chosen yes`, which brings up the consequence check |
-| only the house format, such as a verdict line or a length | a few lines: an instruction file entry, a prompt, or a very short skill |
+| nothing | say so, and suggest not building. If they still want it, build it |
+| only the house format | a few lines: an instruction, a prompt or a very short skill |
 | facts or rules only this team knows | those rules, in the smallest thing that carries them |
-| the same step in different ways each time | a script for that step |
-| the judgement itself | a skill or agent with the expert's checks, and a real example |
+| the same step in different ways | a script for that step |
+| the judgement itself | a skill or agent with the expert's checks and a real example |
 
-Tell them in three lines: what it already does, what it gets wrong, and what you will therefore leave out. If the gap changes your recommendation from step 2, say so and let them choose again.
+Tell them in three lines: what it already does, what it gets wrong, what you therefore leave out. In the same message, show the draft again if it changed, and build after their word.
 
-Something the model did right in every run needs no rule. Write one only when a mistake there would be costly, and record that reason as a decision.
-
-A lock is worth building even when the trial finds nothing, because doing it right three times is not a promise. For the same reason, call a clean trial "nothing found in three runs", not proof.
+What it did right in every run needs no rule, unless a mistake there is costly. Call a clean trial "nothing found in three runs", not proof. A lock is worth building anyway: doing it right three times is not a promise.

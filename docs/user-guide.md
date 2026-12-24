@@ -1,6 +1,6 @@
 # User guide
 
-For anyone who wants a skill, an agent, an instruction file or a lock for their coding agent. It covers version 0.7.1.
+For anyone who wants a skill, an agent, an instruction file or a lock for their coding agent. It covers version 0.9.0.
 
 - [Install](#install)
 - [Your first component](#your-first-component)
@@ -34,15 +34,23 @@ Or type the same thing inside Claude Code, one line at a time:
 /plugin install ai-advisor@ai-advisor
 ```
 
-Then restart Claude Code. To check it, run `claude plugin list` and look for `ai-advisor`, version 0.7.2, enabled.
+Then restart Claude Code. To check it, run `claude plugin list` and look for `ai-advisor`, version 0.9.0, enabled.
 
 ### Other coding agents
 
-Download [the repository](https://github.com/vishalc412/ai-advisor) and copy its folder `skills/component-builder` into `.agents/skills/` in your project. If you have Node.js, this does the same:
+Run this in your project folder. It needs Node.js, and installs into `.agents/skills/`:
 
 ```
 npx skills add vishalc412/ai-advisor
 ```
+
+**For GitHub Copilot in VS Code,** also copy it to the folder that VS Code reads:
+
+```
+mkdir -p .github/skills && cp -R .agents/skills/component-builder .github/skills/
+```
+
+Without Node.js, download [the repository](https://github.com/vishalc412/ai-advisor) and copy its folder `skills/component-builder` to the same place.
 
 ### Update or remove
 
@@ -65,11 +73,11 @@ After an update, build every component that has a lock again. Uninstalling does 
 
 ## Your first component
 
-1. Open Claude Code in your project and type `/ai-advisor:component-builder`. In Codex, type `$component-builder`. In any other coding agent, say "use the component-builder skill".
+1. Open Claude Code in your project and type `/ai-advisor:component-builder`. In Copilot and Cursor, type `/component-builder`. In Codex, type `$component-builder`. In any other coding agent, say "use the component-builder skill".
 2. Pick from the menu, or say what you need: "Create a skill that writes our release notes."
-3. Answer its questions. Have a real example ready if you can, such as last month's release notes. That helps more than any description.
-4. Read the summary. Nothing is built until you say yes.
-5. Try the result in a new session, with a real task.
+3. Answer its questions, or say "yes" to its guesses. A real example helps more than any description, such as last month's release notes.
+4. Look at the options and the draft, and pick one. That is your go-ahead: it builds at once, and nothing before that.
+5. Try the result in a new session. The last message says what to type.
 
 You can skip the menu and simply ask. If your coding agent answers without AI Advisor, call it by name as in step 1.
 
@@ -80,14 +88,16 @@ You can skip the menu and simply ask. If your coding agent answers without AI Ad
 | Know-how for some tasks, in your main conversation | a skill |
 | A separate worker with limited access or its own context | an agent |
 | A short rule that matters in almost every task | an instruction file entry |
-| One task, now and then, started by hand | a prompt |
+| One task, now and then, started by hand | a prompt, which you start as `/name` |
+| The same result every time, with no judgement | a script, for CI, a skill or a person |
+| Live data or actions in another system | an MCP server, connected and started once to check it |
 | Something that must never happen | a lock |
 | One job that needs several of these | a bundle |
 | Something the model already does well | nothing, and it tells you so |
 
-It can also design other hooks, MCP servers and scripts with you. Those are made by hand, not generated.
+A hook that *does* something, such as formatting after each edit, has no builder. AI Advisor suggests a git hook or a CI step instead, or writes it with you by hand.
 
-You do not have to know which one you need. Describe the job, and AI Advisor recommends one, names the runner-up, and says what would change its mind.
+You do not have to know which one you need. Describe the job, and AI Advisor shows the options side by side, says which one it would pick and what it would not build, and lets you choose.
 
 ### Which coding agents get what
 
@@ -97,23 +107,29 @@ You do not have to know which one you need. Describe the job, and AI Advisor rec
 | GitHub Copilot | yes | yes | yes | yes, after you trust the folder |
 | OpenAI Codex | yes | yes | yes | yes, after you trust the lock |
 | Gemini CLI | yes | yes | yes | yes |
-| Cursor | yes | yes | yes | no |
-| Windsurf, Pi | yes | written as a skill, with no limits on tools | yes | no |
+| Cursor | yes | yes | yes | yes, but not yet seen working inside Cursor: try it once |
+| Windsurf, Pi | yes | written as a skill, with no limits on tools | yes | no, the rule goes into `AGENTS.md` |
+
+MCP servers are connected for the first five. Windsurf and Pi keep them outside the project, so there each person adds them.
 
 ## How the conversation goes
 
-1. **It looks first.** It reads what you gave it, so it asks only what it cannot find out.
-2. **It recommends what to build.** You choose.
-3. **It interviews you,** at most four questions at a time. A clear request gets few questions or none. A rough idea gets more.
-4. **It tries the job without help.** It writes a few test cases and offers to run them on the plain model. What the model gets wrong is what AI Advisor builds. You can decline.
-5. **You agree on a summary.**
-6. **It writes and builds the files,** then attacks every lock.
-7. **It offers a comparison,** with and without the component.
-8. **Later, it learns from use.**
+| | AI Advisor | You |
+|---|---|---|
+| 1 | reads your project, then asks at most four questions, each with its guess | "yes", or correct a guess |
+| 2 | shows the options side by side, with a finished draft of its pick | pick one, or change the draft |
+| 3 | builds your pick, or first tells you why it does not fit | have the last word |
+| 4 | hands it over: what to type, what it assumed, what only you can do | try it |
+
+Most jobs take two to four short replies. If your request already says everything, it goes straight to the options.
+
+**The options** always hold something smaller, or nothing at all. The draft shows what starts it, what it does, what it never does, its biggest risk, and what AI Advisor assumed.
 
 **When you disagree with it.** AI Advisor shows what you gain, what could go wrong, how hard it is to change later, and a safer way. Then you decide. It warns once per choice.
 
-**When you are in a hurry.** Say "enough, build it". It lists what is still open with its own answers, and asks for one yes. Those answers are marked as assumptions.
+**When you are in a hurry.** Say "enough, build it". It takes its own answers for whatever is open, builds, and lists them so that you can correct one.
+
+**When you are not sure you need anything.** Ask it to try the job without help first. It runs a few of your requests on the plain model, and builds only what goes wrong there. This costs agent runs, so it tells you how many before it starts.
 
 **When you have no example yet.** That is fine. AI Advisor works from documentation, marks each guess, and plans a first trial that tests the guesses.
 
@@ -142,6 +158,7 @@ After the build, AI Advisor tries to break each lock and reports the result:
 | `HELD, 1 GAP` | It stopped everything except what the report names. Read that gap. |
 | `NO LOCK` | No machine can block this. The report names what the rule rests on instead. |
 | `NOT ACTIVE UNTIL TRUSTED` | You still have to trust it, as described below. |
+| `TRY IT ONCE` | It follows the documentation, but nobody has seen it work inside this program yet. Ask for one forbidden thing. |
 | `NOT ACTIVE` | Claude Code's settings have `disableAllHooks`, so no lock runs. Take that line out. |
 | `NOT LOCKED` | This coding agent cannot be locked by AI Advisor. There the rule is only an instruction. |
 | `BROKEN` | Something got through that should not. Do not use it yet. |
@@ -150,8 +167,9 @@ After the build, AI Advisor tries to break each lock and reports the result:
 ### Know this before you rely on one
 
 - **A lock is not a sandbox.** A program can always put a file name together in a way the lock cannot see. For anything you cannot undo, also use something outside the project: branch protection, or a read-only account.
-- **It applies to everyone's agents in this project,** you included, unless it belongs to one agent. In Copilot and Gemini CLI, a lock for one agent also holds for all of them.
+- **It applies to everyone's agents in this project,** you included, unless it belongs to one agent. In Copilot, Cursor and Gemini CLI, a lock for one agent also holds for all of them.
 - **Every teammate needs `python3`.** Without it, every tool call is blocked.
+- **Cursor's lock is new.** It stops the scripted attacks, but has not been seen working inside Cursor.
 - **Codex and Copilot ignore a new lock until you trust it, and do not say so.** In Codex, open `/hooks` and trust it. In Copilot, say yes when it asks to trust the folder, and add `--trust-folder` to `copilot -p`.
 - **Test it once yourself.** Ask your agent for the forbidden thing and see that it is stopped.
 
@@ -202,7 +220,16 @@ If the same trouble is fixed in two components, AI Advisor offers to save one li
 
 ## Checking what you already have
 
-Ask "audit my skills and agents", or run the free check yourself from a copy of this repository:
+Say "audit our AGENTS.md" or "optimize our setup for Copilot and Cursor". AI Advisor then:
+
+1. checks the files against your project, and shows the three findings that cost you most
+2. asks what an agent last got wrong, who uses which editor, and what matters most to you
+3. offers two or three plans, from repairing what is wrong to one short shared file with skills and locks, and shows how much each coding agent reads before and after
+4. tells you if your choice leaves one of your problems unsolved
+5. edits right after you pick, and lists every rule it removed and why
+6. gives you one check to try in each editor
+
+To run only the free check, use a copy of this repository:
 
 ```
 python3 -I skills/component-builder/scripts/audit.py path/to/your/project
@@ -221,8 +248,8 @@ It changes nothing. In a conversation, AI Advisor also looks for conflicting rul
 
 AI Advisor is free. The conversation uses your coding agent's normal quota. Three things start extra agent runs, and AI Advisor shows the number and waits for your yes each time:
 
-- the trial without help
 - the comparison with and without
+- the trial without help, if you want to know first whether you need anything
 - the comparison of an old and a new version
 
 For example, 3 cases x 3 runs x 2 = 18 agent runs, plus short calls to judge the answers. The build, the lock attack, the audit and looking for trouble start no agent runs.
@@ -231,9 +258,9 @@ For example, 3 cases x 3 runs x 2 = 18 agent runs, plus short calls to judge the
 
 | Where | What |
 |---|---|
-| `.claude/`, `.agents/skills/`, `.github/`, `.cursor/`, `.gemini/`, `.codex/` | the finished files, for the coding agents you chose |
+| `.claude/`, `.agents/skills/`, `.github/`, `.cursor/`, `.gemini/`, `.codex/`, `.mcp.json` | the finished files, for the coding agents you chose |
 | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.github/copilot-instructions.md` | a marked section, if you built instructions. Your own text around it stays |
-| `prompts/` | prompts |
+| where your project keeps them, such as `scripts/` or `tools/` | scripts and MCP servers |
 | `.agents/guards/` | the locks |
 | `.ai-advisor/<name>/` | your decisions, the source, the tests and the results |
 
@@ -260,9 +287,11 @@ For example, 3 cases x 3 runs x 2 = 18 agent runs, plus short calls to judge the
 | `Operation not permitted` or `EPERM` during the install | The command ran inside a coding agent's sandbox. Run it in your own terminal. |
 | The plugin is not found | Run `claude plugin marketplace update ai-advisor`, then install again. |
 | It is installed, but nothing happens | Restart Claude Code, then call `/ai-advisor:component-builder`. |
-| Your agent does the job without AI Advisor | Update to 0.7.2 or later, which starts much more reliably in Claude Code. If it still happens, call it by name: `/ai-advisor:component-builder`. |
+| Your agent does the job without AI Advisor | Update to 0.8.0 or later, which starts much more reliably in Claude Code. If it still happens, call it by name: `/ai-advisor:component-builder`. |
 | Every tool call is blocked | `python3` is probably missing on this computer. A lock blocks when it cannot run. |
 | `Blocked: the lock … cannot read this command` | The command was too complicated to check. Ask the agent to write it more simply. |
+| `/component-builder` is unknown in Copilot | VS Code reads `.github/skills/`. Copy the folder there, as under [Install](#other-coding-agents). |
+| A new MCP server does nothing | Your coding agent asks once whether to trust it. Also check that the variable it needs is set where you started the program. |
 | A lock does nothing in Codex or Copilot | It is not trusted yet. See [Locks](#know-this-before-you-rely-on-one). |
 | The build stops on a file it did not write | Look at that file. If you do not need your version, tell AI Advisor to replace it. |
 | `this project's saved work is in .crib-ai-component-builder` | This tool had another name before 0.7.0. Run the `mv` line it prints, then go on. |
