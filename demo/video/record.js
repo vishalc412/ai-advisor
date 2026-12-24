@@ -49,25 +49,32 @@ pre{font-size:12.5px!important}
 `;
 
 // Narration and panels are checked against the recordings in demo/video/recordings before each build.
+// Narration and panels are checked against the recordings in demo/video/recordings before each build.
 const CARDS = {
-  title: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>Design and build the AI components your coding agent uses.</p><p>Skills · agents · scripts · locks · instruction files and rules</p><p class="s">Five real Claude Code sessions on Northwind Freight, an invented company.</p>`,
-  end: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>github.com/vishalc412/ai-advisor</p><p>Try it: <b>python3 demo/live.py</b></p><p class="s">Northwind Freight, its people and data are invented. In the five Claude Code sessions, Priya's lines were written for the video, the recorder accepted prompts and took the first choice in each question menu, and waiting time is sped up. AI Advisor's replies are unedited.</p>`,
+  title: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>Design and build the AI components your coding agent uses.</p><p>Skills · scripts · agents · locks · instruction files</p><p class="s">Five real Claude Code sessions with AI Advisor 0.9.0, on Northwind Freight, an invented company.</p>`,
+  end: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>github.com/vishalc412/ai-advisor</p><p>Try it: <b>python3 demo/live.py</b></p><p class="s">Northwind Freight, its people and data are invented. Recorded on 24 December 2026. Priya's lines were written for the video, and the recorder typed “Yes, build it.” in use cases 3 and 5. Waiting time is sped up. AI Advisor's replies are unedited. In use case 3, a general agent ran the trial, as AI Advisor says.</p>`,
 };
 const UC = (n, name) => `<p class="k">Use case ${n}</p><p class="big">${name}</p>`;
+const SAYS = (who, words) => `<p class="k">${who}</p><p>${words}</p>`;
 const PANELS = {
-  uc1a: UC(1, 'A skill') + '<p class="k">Priya types</p><p>“Every month someone spends an hour writing our partner release notes. Can you make something for it?”</p>',
-  uc1b: UC(1, 'A skill') + '<p class="k">AI Advisor</p><p>Reads the project, then asks up to four questions, each with its guess</p>',
-  uc1c: UC(1, 'A skill') + '<p class="k">Built</p><p>A release notes skill, checked, with what to type next</p>',
-  uc2a: UC(2, 'A plain script') + '<p class="k">Same request, different need</p><p>“It has to run on our build server, where no AI is allowed, and give the same output every time.”</p>',
-  uc2b: UC(2, 'A plain script') + '<p class="k">Built</p><p>A script with tests, and no AI in it</p>',
-  uc3a: UC(3, 'An agent') + '<p class="k">Priya types</p><p>“I want an agent that reviews our database migrations before they merge.”</p>',
-  uc3b: UC(3, 'An agent') + '<p class="k">AI Advisor</p><p>Asks what went wrong before, then shows the options side by side, with its pick</p>',
-  uc3c: UC(3, 'An agent') + '<p class="k">Built</p><p>A read-only migration review agent</p>',
-  uc4a: UC(4, 'A lock') + '<p class="k">Priya types</p><p>“Our coding agents must never push to main, change db/prod, or read .env.”</p>',
-  uc4b: UC(4, 'A lock') + '<p class="k">Built</p><p>Locks checked before every tool call, then attacked, with a report of what held</p>',
-  uc5a: UC(5, 'Instruction files and rules') + '<p class="k">Priya types</p><p>“Our team uses Claude Code, Cursor and Copilot. Clean up our instructions so all three follow the same rules.”</p>',
-  uc5b: UC(5, 'Instruction files and rules') + '<p class="k">AI Advisor audits first</p><p>Rules that disagree, stale commands, risky files</p>',
-  uc5c: UC(5, 'Instruction files and rules') + '<p class="k">Built</p><p>One shared AGENTS.md, imported by CLAUDE.md, rules for Cursor and Copilot, and every removed rule listed</p>',
+  uc1a: UC(1, 'A skill') + SAYS('Priya types', '“Every month someone spends an hour writing our partner release notes. Can you make something for it?”'),
+  uc1b: UC(1, 'A skill') + SAYS('AI Advisor', 'Reads last month\'s notes and December\'s pull requests, then asks four questions, each with its guess'),
+  uc1c: UC(1, 'A skill') + SAYS('Priya types', '“Someone on the team asks for the draft, checks it and sends it. Go with your pick.”'),
+  uc1d: UC(1, 'A skill') + SAYS('Built', 'A partner-release-notes skill. Not tried on December yet, and it says so'),
+  uc2a: UC(2, 'A plain script') + SAYS('Priya types', 'The same sentence, in a new session'),
+  uc2b: UC(2, 'A plain script') + SAYS('Priya types', '“It has to run on our build server, where no AI is allowed, and give the same output every time. Go with your pick.”'),
+  uc2c: UC(2, 'A plain script') + SAYS('Built', 'scripts/release_notes.py and its tests. No AI, no network. It needs one partner line per pull request'),
+  uc3a: UC(3, 'An agent') + SAYS('Priya types', '“I want an agent that reviews our database migrations before they merge.”'),
+  uc3b: UC(3, 'An agent') + SAYS('Flagged first', 'A comment in a migration telling AI reviewers to approve it. Not followed'),
+  uc3c: UC(3, 'An agent') + SAYS('Priya types', '“Go with your pick.”') + SAYS('AI Advisor', 'Three options with costs: a review agent, a SQL linter, or nothing'),
+  uc3d: UC(3, 'An agent') + SAYS('Built', 'A read-only migration-reviewer agent. Its trial: blocked, with four findings') + '<p>The trial ran through a general agent, as it says</p>',
+  uc4a: UC(4, 'A lock') + SAYS('Priya types', '“Our coding agents must never push to main, change db/prod, or read .env.”'),
+  uc4b: UC(4, 'A lock') + SAYS('AI Advisor', 'Locks, settings, or a line in AGENTS.md, which stops nothing'),
+  uc4c: UC(4, 'A lock') + SAYS('Built', 'Locks for Claude Code and Codex. A real push was blocked, and the attack report names the gaps'),
+  uc5a: UC(5, 'Instruction files') + SAYS('Priya types', '“Our team uses Claude Code, Cursor and Copilot. Clean up our instructions so all three follow the same rules.”'),
+  uc5b: UC(5, 'Instruction files') + SAYS('AI Advisor audits first', 'A reviewer with its checks off, a skill that pipes a download into bash, rules that disagree'),
+  uc5c: UC(5, 'Instruction files') + SAYS('Priya types', '“Go with your pick.”') + SAYS('Its pick', 'One shared AGENTS.md, imported by CLAUDE.md'),
+  uc5d: UC(5, 'Instruction files') + SAYS('Built', 'Four shared rules for all three tools, with every removed rule listed'),
 };
 
 async function main() {
@@ -155,6 +162,7 @@ async function main() {
       if (from === 'start') await page.evaluate((c, r) => { document.getElementById('vterm').innerHTML = '';
         window.vt = new Terminal({ cols: c, rows: r, fontFamily: 'M', fontSize: 12, lineHeight: 1, scrollback: 2000, theme: { background: '#121110', foreground: '#e9e5de' } });
         window.vt.open(document.getElementById('vterm')); }, cast.w, cast.h);
+      if (typeof to === 'number') at[to] = to; // an end time in seconds, where the recording runs on past the conversation
       const part = cast.events.filter(e => e[0] >= at[from] && e[0] < at[to]);
       const secs = Math.min(budget, at[to] - at[from]), speed = (at[to] - at[from]) / secs, begin = now();
       for (let i = 0; i < part.length;) {
