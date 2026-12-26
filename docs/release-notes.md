@@ -6,7 +6,7 @@ Every version up to 0.9.1, made on 22 and 23 December 2026. There are no git tag
 
 ## Updating
 
-**From 0.7.0 or later:** run `claude plugin marketplace update ai-advisor` and `claude plugin update ai-advisor@ai-advisor`, then restart Claude Code. **Build every component that has a lock again.** The locks in your projects are copies, so they do not get the fixes by themselves.
+**From 0.7.0 or later:** run `claude plugin marketplace update ai-advisor` and `claude plugin update ai-advisor@ai-advisor`, then restart Claude Code. It does not update by itself unless you [turn that on](user-guide.md#update-or-remove). **Build every component that has a lock again.** The locks in your projects are copies, so they do not get the fixes by themselves.
 
 **From an older version:**
 
@@ -60,11 +60,12 @@ One reviewer tried to break the scripts of 0.9.0, another followed its guides wo
 
 **In the conversation**
 
+- **You always see the options before anything is built.** If you answered its questions with "go with your pick", 0.9.0 sometimes took that as the choice and built at once, without showing what it was going to make. That happened in 6 of 15 test conversations. With the new rule it happened in none of 26.
 - **"Optimize our `AGENTS.md`" edits your files in place.** The steps in 0.9.0 could lead to a new section next to the old, conflicting rules.
 - It offers a comparison only for what can be measured, and says when nobody has tried a component yet.
 - Before it locks a generated file, it checks that the command that writes it works. Otherwise the lock would leave your agents stuck.
 
-**Checked:** each fault in the scripts got a test; without the fixes, 28 of them fail. Four conversations were held again: three messages each, $0.49 to $0.73. In the eight evals of the plugin itself, on Sonnet, every run with it passed. In four of them plain Claude Code passed as well.
+**Checked:** each fault in the scripts got a test; without the fixes, 28 of them fail. Thirteen whole conversations were held again, with files after three messages each, for $0.43 to $0.73. In eight evals of the plugin itself, on Sonnet, every run with it passed; in four of them plain Claude Code passed as well. A ninth, for the options, is new.
 
 ## 0.9.0 One yes builds it
 

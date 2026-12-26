@@ -65,6 +65,8 @@ claude plugin update ai-advisor@ai-advisor
 claude plugin uninstall ai-advisor@ai-advisor
 ```
 
+Then restart Claude Code. It does not update by itself: to change that, type `/plugin`, open **Marketplaces**, select `ai-advisor` and turn auto-update on.
+
 In other coding agents, copy the folder again, or delete it.
 
 If you installed it under its old name, Crib AI Component Builder, follow the [release notes](release-notes.md#updating) instead.
@@ -288,6 +290,7 @@ For example, 3 cases x 3 runs x 2 = 18 agent runs, plus short calls to judge the
 | `Operation not permitted` or `EPERM` during the install | The command ran inside a coding agent's sandbox. Run it in your own terminal. |
 | The plugin is not found | Run `claude plugin marketplace update ai-advisor`, then install again. |
 | It is installed, but nothing happens | Restart Claude Code, then call `/ai-advisor:component-builder`. |
+| It behaves differently from this guide, or builds without showing options | You probably have an older version. Run `claude plugin list`, and [update](#update-or-remove). |
 | Your agent does the job without AI Advisor | Update to 0.8.0 or later, which starts much more reliably in Claude Code. If it still happens, call it by name: `/ai-advisor:component-builder`. |
 | Every tool call is blocked | `python3` is probably missing on this computer. A lock blocks when it cannot run. |
 | `Blocked: the lock … cannot read this command` | The command was too complicated to check. Ask the agent to write it more simply. |
