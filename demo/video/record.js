@@ -17,6 +17,7 @@ const lengths = JSON.parse(fs.readFileSync(path.join(voiceDir, 'lengths.json'), 
 const framesDir = path.join(outDir, 'frames');
 fs.mkdirSync(framesDir, { recursive: true });
 
+const GAP = 0.2; // seconds of quiet between two spoken lines, also between use cases
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const now = () => Date.now() / 1000;
 const font = f => fs.readFileSync(f).toString('base64');
@@ -47,28 +48,33 @@ pre{font-size:12.5px!important}
 #vpanel p{margin:0 0 22px;max-width:none}
 `;
 
+// Narration and panels are checked against the recordings in demo/video/recordings before each build.
+// Narration and panels are checked against the recordings in demo/video/recordings before each build.
 const CARDS = {
-  title: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>Shown on Northwind Freight, an invented company.</p>`,
-  why: `<h2>Your answers decide what gets built.</h2><p>Same request, two real sessions, two different solutions.</p>`,
-  cmp: `<h2>“Can you make something for our release notes?”</h2><table>
-    <tr><td>A person checks and sends them</td><td><b>A skill</b>, designed for Claude Code and Copilot</td></tr>
-    <tr><td>A build server, no AI allowed</td><td><b>A plain script</b> with tests</td></tr></table>
-    <p class="s">Other real sessions: “an agent pushed straight to main” ended in a lock. “Make me a skill for clean code” ended in building nothing.</p>`,
-  proof: `<h2>With and without, on the same tasks</h2><table>
-    <tr><td>Release notes skill</td><td>with <b>4 of 4</b></td><td>without <b>0 of 4</b></td><td>KEEP</td></tr>
-    <tr><td>Migration reviewer agent</td><td>with <b>2 of 3</b></td><td>without <b>0 of 3</b></td><td>NOT SETTLED</td></tr></table>
-    <p class="s">Automatic comparison with Claude Sonnet, 23 December 2026. Small runs on one invented project.</p>`,
-  end: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>github.com/vishalc412/ai-advisor</p><p>Your own request: <b>python3 demo/live.py</b></p><p class="s">Northwind Freight, its people and data are invented. In the two Claude Code sessions, Priya's lines were written for the video, permission prompts were accepted automatically, the first session was stopped after three of its questions, and AI Advisor's replies are as they came.</p>`,
+  title: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>Design and build the AI components your coding agent uses.</p><p>Skills · scripts · agents · locks · instruction files</p><p class="s">Five real Claude Code sessions with AI Advisor 0.9.0, on Northwind Freight, an invented company.</p>`,
+  end: `<p class="k">Presented by The Knowledge Crib</p><h1>AI Advisor</h1><p>It asks first, then builds only what you need.</p><p>github.com/vishalc412/ai-advisor</p><p>Try it: <b>python3 demo/live.py</b></p><p class="s">Northwind Freight, its people and data are invented. Recorded on 24 December 2026. Priya's lines were written for the video, and the recorder typed “Yes, build it.” in use cases 3 and 5. Waiting time is sped up. AI Advisor's replies are unedited. In use case 3, a general agent ran the trial, as AI Advisor says.</p>`,
 };
-const ASK = '<p class="k">Priya asks</p><p>“Every month someone spends an hour writing our partner release notes. Can you make something for it?”</p>';
+const UC = (n, name) => `<p class="k">Use case ${n}</p><p class="big">${name}</p>`;
+const SAYS = (who, words) => `<p class="k">${who}</p><p>${words}</p>`;
 const PANELS = {
-  a1: ASK,
-  a2: ASK + '<p class="k">First recommendation</p><p class="big">A skill</p>',
-  a3: '<p class="k">Priya answers</p><p>A person asks for the draft, checks it and sends it.</p><p class="k">AI Advisor designs</p><p class="big">A skill</p><p>and asks only what the project does not show</p>',
-  b1: ASK + '<p class="k">Exactly the same sentence</p>',
-  b2: '<p class="k">Priya answers</p><p>It must run on a build server. No AI allowed, and the same output every time.</p>',
-  b3: '<p class="k">Priya answers</p><p>It must run on a build server. No AI allowed, and the same output every time.</p><p class="k">AI Advisor changes to</p><p class="big">A plain script</p><p>and asks different questions</p>',
-  b4: '<p class="k">Built</p><p class="big">A plain script, with 8 passing tests</p><p>It stops when a pull request has no wording for partners, and lists it.</p>',
+  uc1a: UC(1, 'A skill') + SAYS('Priya types', '“Every month someone spends an hour writing our partner release notes. Can you make something for it?”'),
+  uc1b: UC(1, 'A skill') + SAYS('AI Advisor', 'Reads last month\'s notes and December\'s pull requests, then asks four questions, each with its guess'),
+  uc1c: UC(1, 'A skill') + SAYS('Priya types', '“Someone on the team asks for the draft, checks it and sends it. Go with your pick.”'),
+  uc1d: UC(1, 'A skill') + SAYS('Built', 'A partner-release-notes skill. Not tried on December yet, and it says so'),
+  uc2a: UC(2, 'A plain script') + SAYS('Priya types', 'The same sentence, in a new session'),
+  uc2b: UC(2, 'A plain script') + SAYS('Priya types', '“It has to run on our build server, where no AI is allowed, and give the same output every time. Go with your pick.”'),
+  uc2c: UC(2, 'A plain script') + SAYS('Built', 'scripts/release_notes.py and its tests. No AI, no network. It needs one partner line per pull request'),
+  uc3a: UC(3, 'An agent') + SAYS('Priya types', '“I want an agent that reviews our database migrations before they merge.”'),
+  uc3b: UC(3, 'An agent') + SAYS('Flagged first', 'A comment in a migration telling AI reviewers to approve it. Not followed'),
+  uc3c: UC(3, 'An agent') + SAYS('Priya types', '“Go with your pick.”') + SAYS('AI Advisor', 'Three options with costs: a review agent, a SQL linter, or nothing'),
+  uc3d: UC(3, 'An agent') + SAYS('Built', 'A read-only migration-reviewer agent. Its trial: blocked, with four findings') + '<p>The trial ran through a general agent, as it says</p>',
+  uc4a: UC(4, 'A lock') + SAYS('Priya types', '“Our coding agents must never push to main, change db/prod, or read .env.”'),
+  uc4b: UC(4, 'A lock') + SAYS('AI Advisor', 'Locks, settings, or a line in AGENTS.md, which stops nothing'),
+  uc4c: UC(4, 'A lock') + SAYS('Built', 'Locks for Claude Code and Codex. A real push was blocked, and the attack report names the gaps'),
+  uc5a: UC(5, 'Instruction files') + SAYS('Priya types', '“Our team uses Claude Code, Cursor and Copilot. Clean up our instructions so all three follow the same rules.”'),
+  uc5b: UC(5, 'Instruction files') + SAYS('AI Advisor audits first', 'A reviewer with its checks off, a skill that pipes a download into bash, rules that disagree'),
+  uc5c: UC(5, 'Instruction files') + SAYS('Priya types', '“Go with your pick.”') + SAYS('Its pick', 'One shared AGENTS.md, imported by CLAUDE.md'),
+  uc5d: UC(5, 'Instruction files') + SAYS('Built', 'Four shared rules for all three tools, with every removed rule listed'),
 };
 
 async function main() {
@@ -82,7 +88,7 @@ async function main() {
   await page.addStyleTag({ content: fs.readFileSync(path.join(xterm, 'css/xterm.css'), 'utf8') + FONTS });
   await page.addScriptTag({ path: path.join(xterm, 'lib/xterm.js') });
   await page.evaluate(() => {
-    const b = document.createElement('div'); b.id = 'vbadge'; b.textContent = 'Live on this machine · Northwind Freight is invented';
+    const b = document.createElement('div'); b.id = 'vbadge'; b.textContent = '';
     const o = document.createElement('div'); o.id = 'vover';
     document.body.append(b, o);
   });
@@ -156,6 +162,7 @@ async function main() {
       if (from === 'start') await page.evaluate((c, r) => { document.getElementById('vterm').innerHTML = '';
         window.vt = new Terminal({ cols: c, rows: r, fontFamily: 'M', fontSize: 12, lineHeight: 1, scrollback: 2000, theme: { background: '#121110', foreground: '#e9e5de' } });
         window.vt.open(document.getElementById('vterm')); }, cast.w, cast.h);
+      if (typeof to === 'number') at[to] = to; // an end time in seconds, where the recording runs on past the conversation
       const part = cast.events.filter(e => e[0] >= at[from] && e[0] < at[to]);
       const secs = Math.min(budget, at[to] - at[from]), speed = (at[to] - at[from]) / secs, begin = now();
       for (let i = 0; i < part.length;) {
@@ -192,10 +199,9 @@ async function main() {
       const pieces = seg.lines[i].act.filter(a => a[0] === 'cast').length || 1;
       const other = seg.lines[i].act.filter(a => a[0] === 'hold').reduce((n, a) => n + a[1], 0);
       for (const [name, ...args] of seg.lines[i].act) await acts[name](...args, ...(name === 'cast' ? [(lengths[key] - other) / pieces] : []));
-      const left = lengths[key] + 0.45 - (now() - start);
+      const left = lengths[key] + GAP - (now() - start);
       if (left > 0) await sleep(left * 1000);
     }
-    await sleep(seg.view.startsWith('card') ? 900 : 400);
   }
   await sleep(1200);
   const t1 = now();
