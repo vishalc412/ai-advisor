@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (KINDS, PART_KINDS, STANDARDS, Problem, as_list, home, ids_in, in_round, load, run, save, spelled_out, valid_name,  # noqa: E402
+from common import (KINDS, PART_KINDS, STANDARDS, TOOL, Problem, as_list, home, ids_in, in_round, load, run, save, spelled_out, valid_name,  # noqa: E402
                     workspace)
 
 EVIDENCE = ("said", "repo", "doc", "example", "failure", "assumption")
@@ -316,8 +316,12 @@ def new_lock(record, args):
                           "--blocks nothing --outside" % item)
         if args.blocks in ("change", "read") and (not item.strip("*/. ") or item.startswith("..")):
             raise Problem("%r would lock the whole project or something outside it; name the files" % item)
-        if args.blocks in ("run", "tool") and not item.split()[0].strip("*"):
+        if args.blocks in ("run", "tool") and not item.split()[0].rsplit("/", 1)[-1].strip("*"):
             raise Problem("%r would block everything; name the command or tool" % item)
+        if args.blocks == "tool" and not TOOL.fullmatch(item):
+            raise Problem("%r is not the name of a connected tool, so the lock would stop nothing. Write mcp__<server>__<tool>, such as "
+                          "mcp__github__merge*. For a command use run, and for files change or read. Tools that come with a coding agent, such as web "
+                          "search, cannot be locked here: build an agent that does not get them, or use nothing with outside" % item)
     agents = agent_names(record)
     scope = {"project": "", "": agents[0] if record["kind"] == "agent" else ""}.get(args.scope, args.scope)
     if scope and scope not in agents:

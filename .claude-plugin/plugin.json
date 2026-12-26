@@ -1,6 +1,6 @@
 {
   "name": "ai-advisor",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Say what you need in one line. It asks, shows the options, judges your choice, then builds and checks a working skill, agent, instruction file, lock, MCP server or script for seven coding agents.",
   "author": { "name": "Vishal Chawla" },
   "license": "MIT",

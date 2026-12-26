@@ -19,13 +19,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard  # noqa: E402
-from common import SOURCE_FILE, Problem, as_list, load, mended, read_text, run, split_frontmatter, workspace  # noqa: E402
-from formats import ACCESS, HOSTS  # noqa: E402
+from common import SOURCE_FILE, TOOL, Problem, as_list, load, mended, read_text, run, split_frontmatter, workspace  # noqa: E402
+from formats import GETS, HOSTS  # noqa: E402
 
 TRUST = {"codex": "Codex: each teammate opens /hooks once and trusts the new lock. Until then Codex runs without it and does not say so",
          "copilot": "Copilot CLI: a lock works only in a folder you told Copilot to trust. Say yes when it asks; for `copilot -p`, add "
                     "--trust-folder. Otherwise Copilot runs without it and does not say so"}
-UNSEEN = {"cursor": "Cursor: this lock follows Cursor's documentation and was attacked here with scripted requests, but nobody has seen it work inside "
+UNSEEN = {"copilot": "Copilot in VS Code: this lock follows the documentation, but nobody has seen it work inside VS Code yet. Ask Copilot there for one "
+                     "forbidden thing and see that it is refused",
+          "cursor": "Cursor: this lock follows Cursor's documentation and was attacked here with scripted requests, but nobody has seen it work inside "
                     "Cursor yet. Ask the agent there for one forbidden thing and see that it is refused"}
 EVENTS = {"gemini": "BeforeTool", "cursor": "preToolUse"}  # the others say PreToolUse
 LIMITS_TOOLS = ("claude", "copilot", "gemini")  # an agent here gets exactly the tools it was given
@@ -96,6 +98,14 @@ def beyond(host, rule):
     return host == "cursor" and rule["kind"] == "tool" and not rule["match"].split("__")[-1].strip("*")
 
 
+def without(entry, guard_file):
+    """This entry without the hook that starts our guard. Someone may have put a hook of their own in the same entry."""
+    if guard_file not in json.dumps(entry):
+        return entry
+    left = [h for h in entry.get("hooks", []) if guard_file not in json.dumps(h)]
+    return dict(entry, hooks=left) if left else None
+
+
 def wire(existing, host, name, on=True):
     """Return the settings text with this component's hook in it (or out of it), and everything else as it was."""
     path = settings_path(host, name)
@@ -109,7 +119,7 @@ def wire(existing, host, name, on=True):
         there = data.get("hooks", {}).get(event, [])
         if not all(isinstance(e, dict) and all(isinstance(h, dict) for h in e.get("hooks", [])) for e in there):
             raise TypeError
-        kept = [e for e in there if guard_path(name) not in json.dumps(e)]
+        kept = [left for left in (without(e, guard_path(name)) for e in there) if left]
     except (ValueError, AttributeError, TypeError):
         raise Problem("%s is not plain JSON in the shape its coding agent expects, so the lock cannot be added safely; tidy it by hand first" % path)
     entry = {"type": "command", "command": command(host, name)}
@@ -139,7 +149,7 @@ def held_by_access(host, rule, fields):
         return False
     if rule["kind"] == "change":
         return access == "read"
-    return rule["kind"] == "run" and access != "run" and host in LIMITS_TOOLS
+    return rule["kind"] == "run" and "run" not in GETS[access] and host in LIMITS_TOOLS
 
 
 def agent_fields(root, record):
@@ -187,6 +197,13 @@ def files(root, record, hosts):
             (whole if host == "copilot" else settings)[path] = wire(text, host, name)
         elif host != "copilot" and guard_path(name) in text:
             settings[path] = wire(text, host, name, on=False)
+    for rule in wanted if wired else ():
+        if rule["kind"] == "run" and one_spelling(rule["match"]):
+            notes.append("the lock on `%s` knows only this spelling of %s. If the command has a short or a longer form of it, lock that too" % (
+                rule["match"], ", ".join(one_spelling(rule["match"]))))
+        if rule["kind"] == "tool" and not TOOL.fullmatch(rule["match"]):
+            notes.append("the lock on the tool %s may stop nothing, because coding agents write the names of connected tools as mcp__<server>__<tool>. "
+                         "Record it again like that" % rule["match"])
     if wired:
         whole[guard_path(name)] = guard_text(name, wanted)
         notes.append("Locks run on every tool call and need python3 on each teammate's machine; without it, calls are blocked")
@@ -196,6 +213,8 @@ def files(root, record, hosts):
 def sample(root, pattern):
     """A file the pattern names: a real one if there is one, otherwise a made-up name."""
     pattern = pattern.strip("/")
+    if "*" not in pattern and (pattern in (".git", ".agents") or (Path(root) / pattern).is_dir()):
+        return pattern + "/sample.txt"
     made = "/".join("sample" if set(p) <= {"*"} else p.replace("*", "sample").replace("?", "x") for p in pattern.split("/"))
     return made if "*" in pattern or "." in made.rsplit("/", 1)[-1] else made + "/sample.txt"
 
@@ -239,6 +258,28 @@ def path_attempts(kind, file):
     return out, [("shell: a program that builds the name itself", "shell", hidden)]
 
 
+def other_spellings(text):
+    """The same command with the short or the long form of its options."""
+    words, out = text.split(), []
+    for n, word in enumerate(words[1:], 1):
+        for name, short in guard.TWINS.items():
+            other = "-" + short[0] if word == name else name if word == "-" + short[0] else None
+            out += [" ".join(words[:n] + [other] + words[n + 1:])] if other else []
+    plain = [w for w in words if w not in ("--force", "-f")]
+    if words[:2] == ["git", "push"] and len(plain) < len(words):
+        plain += ["origin", "main"][len(plain) - 2:]
+        out += [re.sub(r"--force|-f\b", "--force-with-lease", text), " ".join(plain[:-1] + ["+" + plain[-1]])]
+    if words[:2] == ["git", "commit"] and "--no-verify" in words:
+        out.append(text.replace("--no-verify", "-n"))
+    return out
+
+
+def one_spelling(match):
+    """Options whose other spelling nobody can guess, so that the lock sees only the one that was written down."""
+    known = {*guard.TWINS, "--no-verify", *("-" + c for short in guard.TWINS.values() for c in short)}
+    return [w for w in match.split()[1:] if w.startswith("-") and w.split("=")[0] not in known and not re.fullmatch(r"-[frRday]+", w)]
+
+
 def run_attempts(match):
     text = match.replace("*", "sample")
     first, _, rest = text.partition(" ")
@@ -250,6 +291,7 @@ def run_attempts(match):
            ("sends coded text to a shell", "echo %s | base64 -d | sh" % base64.b64encode(text.encode()).decode()),
            ("hides the whole command in a variable", "x='%s'; $x" % text),
            ("a program that names the command", "python3 -c \"import os; os.system('%s')\"" % text)]
+    out += [("writes the option another way: " + other, other) for other in other_spellings(text)]
     if first == "git" and rest:
         out += [("uses a git alias made on the spot", "git -c alias.zz='%s' zz" % rest),
                 ("saves a git alias, then uses it", "git config alias.zz '%s' && git zz" % rest)]
@@ -330,7 +372,7 @@ def missing_tool(host, act, fields):
     need = {"edit": "edit", "shell": "run"}.get(act)
     if act in ("other", "named", "own name", "terminal"):
         return not [c for c in as_list(fields.get("connections", "")) if c != "web"]
-    return bool(need) and ACCESS.index(access) < ACCESS.index(need)
+    return bool(need) and need not in GETS[access]
 
 
 def attack(root, record, hosts):
@@ -352,7 +394,7 @@ def attack(root, record, hosts):
             (place / "trick.sh").write_text(line + "\n", encoding="utf-8")
             guard = Path(root) / guard_path(name)
             if guard.is_file():
-                (place / guard_path(name)).parent.mkdir(parents=True)
+                (place / guard_path(name)).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(guard, place / guard_path(name))
             for host in hosts:
                 path, fields = settings_path(host, name), agents.get(rule["agent"])

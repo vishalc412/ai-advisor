@@ -28,7 +28,7 @@ Take the first row that fits. They run from cheapest to most costly to keep.
 
 **Skill or agent?** An agent if it must be unable to do something, reads far more than it reports, must judge without having seen how the work was done, or runs several at once. If they want to talk to it, steer it or approve steps: a skill, because an agent works alone and reports at the end.
 
-**Two parts?** Only when leaving one out fails on day one, such as a skill for the steps plus a lock for the "never". See [bundles.md](bundles.md).
+**Two parts?** Only when leaving one out fails on day one, such as a skill for the steps plus a script for the check. See [bundles.md](bundles.md). A lock is no part: any kind can have one.
 
 **What the coding agents can do:** Skills work in all seven. Windsurf and Pi have no agent files, so an agent becomes a skill there and nothing limits its tools. Locks work in Claude Code, Copilot, Cursor, Gemini CLI and Codex; elsewhere the rule stays text. `formats.py <list>` shows the rest.
 

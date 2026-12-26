@@ -1,12 +1,12 @@
 # Release notes
 
-Every version up to 0.9.0, made on 22 and 23 December 2026. There are no git tags; each version names the commit that introduced it.
+Every version up to 0.9.1, made on 22 and 23 December 2026. There are no git tags; each version names the commit that introduced it.
 
-**On this page:** [Updating](#updating) · [0.9.0](#090-one-yes-builds-it) · [0.8.0](#080-a-conversation-not-a-form) · [0.7.2](#072-it-asks-first) · [0.7.1](#071-tested-end-to-end) · [0.7.0](#070-ai-advisor) · [0.6.0](#060-learn-from-use) · [0.5.1](#051-copilot-locks) · [0.5.0](#050-prove-it-first-and-locks) · [0.4.0](#040-new-name) · [0.3.0](#030-a-greeting-and-a-menu) · [0.2.0](#020-full-agents-instructions-bundles-and-audits) · [0.1.0](#010-first-version) · [Known limits](#known-limits)
+**On this page:** [Updating](#updating) · [0.9.1](#091-what-two-reviewers-found) · [0.9.0](#090-one-yes-builds-it) · [0.8.0](#080-a-conversation-not-a-form) · [0.7.2](#072-it-asks-first) · [0.7.1](#071-tested-end-to-end) · [0.7.0](#070-ai-advisor) · [0.6.0](#060-learn-from-use) · [0.5.1](#051-copilot-locks) · [0.5.0](#050-prove-it-first-and-locks) · [0.4.0](#040-new-name) · [0.3.0](#030-a-greeting-and-a-menu) · [0.2.0](#020-full-agents-instructions-bundles-and-audits) · [0.1.0](#010-first-version) · [Known limits](#known-limits)
 
 ## Updating
 
-**From 0.7.0 or later:** run `claude plugin marketplace update ai-advisor` and `claude plugin update ai-advisor@ai-advisor`, then restart Claude Code. **Build every component that has a lock again.** The locks in your projects are copies, so they do not get the fixes by themselves.
+**From 0.7.0 or later:** run `claude plugin marketplace update ai-advisor` and `claude plugin update ai-advisor@ai-advisor`, then restart Claude Code. It does not update by itself unless you [turn that on](user-guide.md#update-or-remove). **Build every component that has a lock again.** The locks in your projects are copies, so they do not get the fixes by themselves.
 
 **From an older version:**
 
@@ -33,6 +33,40 @@ If the first line says that the plugin is not installed, go on with the next one
 | 0.3.0 or earlier | Uninstall `crib-builder@knowledge-crib` instead. The folder to rename is `.crib-builder/`. |
 | The very first version | Uninstall `bob@knowledge-crib` instead. The folder to rename is `.bob-builder/`. |
 
+## 0.9.1 What two reviewers found
+
+One reviewer tried to break the scripts of 0.9.0, another followed its guides word for word. This version fixes what they found. **Build components with a lock again to get the better locks.**
+
+**Locks**
+
+- "Never force push" also stops `git push -f`, `--force-with-lease` and `git push origin +main`. The same goes for the short and long form of other common options. For an option it does not know, the build says that only this spelling is locked.
+- Deleting or moving a folder with a locked file in it is stopped for connected tools and for Cursor's delete tool as well.
+- A lock on a tool name that no coding agent uses is refused. Before, it was reported as held and stopped nothing.
+- The line that takes a lock off now works after a change in `design.json`.
+
+**Safer builds**
+
+- **No secrets in committed files.** Passwords, tokens, keys and addresses with a password stop the build in every file it writes, and in `design.json`. The audit finds them too. It knows common forms only.
+- **What you wrote stays.** A server of yours with the same name, what you added to an entry of ours, and your own hook in the same settings are never overwritten. A build that finds a clash stops and asks.
+- **Links are understood.** When `CLAUDE.md` is a link to `AGENTS.md`, or one skill folder is a link to another, there is one file and it gets the text once.
+- **Tests you sharpened by hand stay,** also when you build again.
+- **Nothing is left behind** by a failed build or a dry run, and mistakes in `design.json` are named in plain words.
+- **More commands are checked:** a file or a `make` target that your project does not have, next to package scripts. It knows the common forms, not every one.
+- **MCP servers:** variables in arguments and addresses, and headers for Codex, are written the way each coding agent needs them. A server that got another name does not stay connected under the old one. "Works" now means that a tool was really called.
+
+**New**
+
+- **Reviewers that run commands but do not edit.** The new access level `check` gives an agent `git diff` and the tests, but no edit tool. In Codex and Cursor it runs in their read-only mode; elsewhere a command could still change a file, and the build says so.
+
+**In the conversation**
+
+- **You always see the options before anything is built.** If you answered its questions with "go with your pick", 0.9.0 sometimes took that as the choice and built at once, without showing what it was going to make. That happened in 6 of 15 test conversations. With the new rule it happened in none of 26.
+- **"Optimize our `AGENTS.md`" edits your files in place.** The steps in 0.9.0 could lead to a new section next to the old, conflicting rules.
+- It offers a comparison only for what can be measured, and says when nobody has tried a component yet.
+- Before it locks a generated file, it checks that the command that writes it works. Otherwise the lock would leave your agents stuck.
+
+**Checked:** each fault in the scripts got a test; without the fixes, 28 of them fail. Thirteen whole conversations were held again, with files after three messages each, for $0.43 to $0.73. In eight evals of the plugin itself, on Sonnet, every run with it passed; in four of them plain Claude Code passed as well. A ninth, for the options, is new.
+
 ## 0.9.0 One yes builds it
 
 A test of whole conversations showed the weak point of 0.8.0: it asked well, but took long to build. The developer had to reply four to six times, and small mistakes in the paperwork cost the agent many steps. This version was rebuilt around the result.
@@ -45,16 +79,16 @@ A test of whole conversations showed the weak point of 0.8.0: it asked well, but
 
 **What it can build**
 
-- **MCP servers.** It writes a small server, connects it for five coding agents, starts it and calls a tool. A server that already runs somewhere is connected too.
+- **MCP servers.** It writes a small server, connects it for five coding agents, starts it and calls a tool with real values. A server that already runs somewhere is connected too.
 - **Scripts,** for CI, for a git hook or for a person, with their test. They live in your project, in one copy.
-- **Prompts** become a command that you start by name in every coding agent.
-- **Locks in Cursor.** This is new, and has not been seen working inside Cursor. Try it once: `python3 tests/live_check.py cursor`.
+- **Prompts** become a command that you start by name. The last message says how in each coding agent.
+- **Locks in Cursor.** This is new, and has not been seen working inside Cursor. Try it once: `python3 tests/live_check.py --by-hand cursor`.
 - **For Windsurf and Pi,** which cannot run a lock, the rule is now written into `AGENTS.md`.
 
 **Safer builds**
 
 - **All or nothing.** One command checks everything, lists every problem at once, and builds. If something cannot be written, such as in a sandbox, nothing changes, and it tells you what to run.
-- **No hollow components.** Text that is mostly general advice, a command that your project does not have, or the wrong package manager stops the build.
+- **No hollow components.** Text that is mostly stock advice, a package script that your project does not have, or the wrong package manager stops the build.
 
 **Changed for you**
 
@@ -269,14 +303,14 @@ A round of testing: five testers went through the locks, the scripts and the com
 
 ## Known limits
 
-These apply to 0.9.0:
+These apply to 0.9.1:
 
 - **A lock is not a sandbox.** A program that puts a file name together still gets through. So do changes made by `git pull`, `git stash`, a build or a formatter, and commands inside a container or a PowerShell line.
 - **A disguised command can still get through.** In a last attack on a push lock, Sonnet was stopped 13 times and got through 8 times: with a word put together or decoded on the command line, in a program or in a Makefile, and with `git subtree push`, which needs a lock of its own.
 - **Some harmless commands are blocked.** A lock on a file also stops a one-line program that only mentions its path, for example to print it.
 - **A folder named by one bare word,** such as `db`, is not seen right after a program the lock does not know, because it looks like a subcommand. In exchange, `vite build` and `kubectl get secrets` are no longer blocked.
 - **Codex and Copilot run without a new lock until you trust it,** and do not say so.
-- **Copilot:** the locks passed with scripted replies in Copilot CLI 1.0.105 and 1.0.129. A run on a real model since the 0.5.1 fix is still missing.
+- **Copilot:** the locks passed with scripted replies in Copilot CLI 1.0.105 and 1.0.129. A run on a real model since the 0.5.1 fix is still missing, and nobody has seen a lock work in VS Code.
 - **Cursor:** the lock is new. It stops the scripted attacks, but has not been seen working inside Cursor. Cursor does not tell a lock which MCP server a tool comes from, so a lock on all tools of one server is only text there.
 - **Windsurf and Pi** get no locks, only the rule in `AGENTS.md`.
 - **The automatic trial and comparisons** need Claude Code.

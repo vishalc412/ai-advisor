@@ -20,7 +20,7 @@ In `design.json`: `"never": [{"rule": "Never change the production database file
 | `change` | files that must stay as they are: `db/{prod,live}/**`, `*.lock` |
 | `read` | files whose content must stay unseen: `.env`, `secrets/**` |
 | `run` | the start of a command: `git push`, `terraform apply` |
-| `tool` | a tool name: `mcp__github__merge*` |
+| `tool` | a connected tool, always as `mcp__<server>__<tool>` |
 | `nothing` | leave it out, and say with `outside` what the rule rests on instead |
 
 - Lock the other ways to the same result too: `git push` also happens through `git send-pack`, `git subtree push`, `gh pr create` and `gh repo sync`.
@@ -30,15 +30,15 @@ In `design.json`: `"never": [{"rule": "Never change the production database file
 
 ## Who it applies to
 
-In an agent, a lock applies to that agent only (`"scope": "project"` widens it). In a skill or instruction file it applies to **everyone's agents in this project, all the time**, because a hook cannot tell which skill is in use. Say this in the draft: the developer's own sessions will be stopped as well.
+In an agent, a lock applies to that agent only (`"scope": "project"` widens it). In a skill or instruction file it applies to **everyone's agents in this project, all the time**, because a hook cannot tell which skill is in use. Say this in the draft.
 
-Copilot, Cursor and Gemini CLI do not tell a hook which agent is calling, so there an agent's lock also holds for everyone. Windsurf and Pi get no lock; the rule goes into `AGENTS.md`. Cursor's lock follows its documentation and has not been seen working inside Cursor, so have them try it. **Two others skip an untrusted lock without a warning.** Codex: each teammate opens `/hooks` and trusts it. Copilot CLI: they say yes when it asks to trust the folder, and add `--trust-folder` to `copilot -p`. Have them ask for something forbidden once.
+Copilot, Cursor and Gemini CLI do not tell a hook which agent is calling, so there an agent's lock also holds for everyone. Windsurf and Pi get no lock; the rule goes into `AGENTS.md`. In Cursor and in VS Code (Copilot) nobody has seen a lock work yet, so have them try it. **Two others skip an untrusted lock without a warning.** Codex: each teammate opens `/hooks` and trusts it. Copilot CLI: they say yes when it asks to trust the folder, and add `--trust-folder` to `copilot -p`. Have them ask for something forbidden once.
 
 ## The consequence check
 
-Raise what applies: every tool call takes a moment longer; every teammate needs `python3`, and without it all calls are blocked; a pattern that is too wide stops real work; and while a lock is on, no agent can edit the hook settings files, such as `.claude/settings.json`.
+Raise what applies: every tool call takes a moment longer; every teammate needs `python3`, or all calls are blocked; a pattern that is too wide stops real work; and no agent can edit the hook settings files, such as `.claude/settings.json`.
 
-Only a person takes a lock off. Run `record.py unlock` and `record.py review` with their words, then give the developer the `build.py … --unlock` line that the build prints, to run in their own terminal. Never run it for them, and never edit the guard or the settings to get past it. Deleting the component's folder does not remove its lock.
+Only a person takes a lock off or narrows it. Change `never` in `design.json`, take the rule out of `src/`, and run `make.py`: it stops and prints a line with `--unlock` for the developer's own terminal. (After improvements from use: `record.py unlock`, `no-locks` if none is left, `review`, `build.py`.) Never run it for them, and never edit the guard or the settings. Deleting the component's folder does not remove its lock.
 
 ## What a lock does not see
 

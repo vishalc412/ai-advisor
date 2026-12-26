@@ -20,11 +20,15 @@ ANYWHERE = ("CLAUDE.md", "AGENTS.md", "GEMINI.md")
 SKIP = {".git", "node_modules", "vendor", "dist", "build", ".venv", "venv", HOME, *("." + n for n in OLD_NAMES)}
 SKILL_LIMITS = (500, 5000)  # the Agent Skills guidance; this tool's own builds stay under 100 lines
 INSTRUCTION_LINES = 200     # Claude Code's guidance for CLAUDE.md
-VAGUE = re.compile(r"best practices?|clean code|high[- ]quality|production[- ]ready|world[- ]class|be careful|"
+VAGUE = re.compile(r"best practices?|(?:clean|readable|maintainable|robust) code|step by step|be thorough|attention to detail|high[- ]quality|production[- ]ready|world[- ]class|be careful|"
                    r"as appropriate|handle errors properly", re.I)
 PATH = re.compile(r"`((?:[\w.-]+/)+[\w-]+\.\w{1,5})`")
 IMPORT = re.compile(r"(?:^|\s)@((?:\.{0,2}/)?[\w./-]+\.md)\b")
-NPM = re.compile(r"\b(?:npm|pnpm|yarn|bun) run ([\w:.-]*\w)(?![\w:.*-])")
+NPM = re.compile(r"\b(npm|pnpm|yarn|bun) run (?:--?[\w=-]+ )*((?!-)[\w:.-]*\w)(?![\w:.*/-])|\b(pnpm|yarn|bun) ([\w-]+:[\w:-]*\w)(?![\w:.*/@-])")
+RUNS = re.compile(r"\b(?:python3?|node|bash|sh|ruby|tsx|ts-node|php|perl|bun run)(?: --?[\w=-]+)* (?:\./)?((?:[\w.-]+/)*[\w.-]+\.(?:py|sh|[mc]?js|ts|rb|php|pl))(?![\w/])")
+MAKE = re.compile(r"(?:^|`)\s*(?:\$ )?make ([a-z][\w-]*)(?=`|\s*$|\s+#)")
+CREATES = re.compile(r"\b(?:create|write|generate|add|new)\b", re.I)
+PRODUCED = {"dist", "build", "out", "target", "node_modules", "vendor"}
 LOCKFILES = {"package-lock.json": "npm", "pnpm-lock.yaml": "pnpm", "yarn.lock": "yarn", "bun.lock": "bun", "bun.lockb": "bun"}
 MANAGER = re.compile(r"\b(npm|pnpm|yarn|bun)(?= (?:install|i|ci|add|run|test|remove)\b)|\b[Uu]se (npm|pnpm|yarn|bun)\b")
 REFUSES = re.compile(r"\b(?:never|not|don't|instead|no)\b", re.I)
@@ -32,13 +36,12 @@ REFUSES = re.compile(r"\b(?:never|not|don't|instead|no)\b", re.I)
 ALWAYS = (("GitHub Copilot", (".github/copilot-instructions.md", "AGENTS.md")),
           ("Cursor", (".cursorrules", ".cursor/rules/", "AGENTS.md")), ("Claude Code", ("CLAUDE.md", ".claude/CLAUDE.md", ".claude/rules/")),
           ("Gemini CLI", ("GEMINI.md",)), ("Windsurf", (".windsurf/rules/", "AGENTS.md")), ("AGENTS.md alone", ("AGENTS.md",)))
-ELSEWHERE = re.compile(r"--(?:prefix|workspace|filter|cwd|dir)\b|\s-[wCF]\b|\bcd ")  # another package.json counts
-KEY = re.compile(r"\b(?:api[ _-]?key|secret|password|token)\b[\"'`]?\s*[:=]\s*[\"'`]?(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{12,}", re.I)
+ELSEWHERE = re.compile(r"--(?:prefix|workspaces?|filter|cwd|dir|recursive)\b|\s-[wCFr]\b|\bcd ")  # another package.json counts
 RISK, FIX, IMPROVE = "RISK", "FIX", "IMPROVE"
 
 
 def risks(text):
-    found = [(RISK, why) for pattern, why in check.DANGER if pattern.search(text)]
+    found = [(RISK, why) for why in check.dangers(text)]
     return found + ([(RISK, "contains hidden Unicode characters")] if check.HIDDEN.search(text) else [])
 
 
@@ -96,13 +99,26 @@ def audit_agent(path, text):
     return found + vague(body)
 
 
-def commands(root, path, text):
-    """Commands that cannot work here: a script nobody wrote, or another package manager than the project uses."""
+def commands(root, path, text, source=None):
+    """Commands that cannot work here: a script or a file that is not there, or another package manager than the project uses."""
     found, known = [], scripts(root, path)
+    targets = make_targets(root)
     for number, line in enumerate(text.splitlines(), 1):
-        for name in NPM.findall(line) if known is not None and not ELSEWHERE.search(line) else ():
-            if name not in known:
-                found.append((FIX, "line %d runs the script %s, which is not in package.json" % (number, name)))
+        if ELSEWHERE.search(line):
+            continue
+        for tool, name, short, direct in NPM.findall(line) if known is not None else ():
+            if (name or direct) not in known[0] and not ((tool or short) in ("yarn", "bun") and (name or direct) in known[1]) and not (
+                    tool == "bun" and re.search(r"\.[mc]?[jt]sx?$", name)):
+                found.append((FIX, "line %d runs the script %s, which is not in package.json" % (number, name or direct)))
+        for file in RUNS.findall(line) if not CREATES.search(line) else ():
+            if not PRODUCED & set(file.split("/")) and not (Path(root) / file).exists() and not (path.parent / file).exists() and not any(
+                    p.as_posix().endswith("/" + file) for p in (source.rglob("*") if source else ())):
+                found.append((FIX, "line %d runs %s, which does not exist" % (number, file)))
+        for name in MAKE.findall(line):
+            if targets and name not in targets:
+                found.append((FIX, "line %d runs make %s, which is not in the Makefile" % (number, name)))
+            elif targets is not None and source and not targets:
+                found.append((IMPROVE, "line %d runs make %s, but there is no Makefile here; is that right?" % (number, name)))
     locks = {tool for name, tool in LOCKFILES.items() if (Path(root) / name).is_file()}
     for number, line in enumerate(text.splitlines(), 1):
         used = {a or b for a, b in MANAGER.findall(line)}
@@ -116,8 +132,6 @@ def audit_instructions(root, path, text):
     if lines > INSTRUCTION_LINES:
         found.append((IMPROVE, "%d lines, loaded again and again; keep what most tasks need (under %d) and move the rest to "
                                "skills or path-scoped rules" % (lines, INSTRUCTION_LINES)))
-    if KEY.search(text) and not found:
-        found.append((RISK, "seems to contain a key or a password; every session loads it, and git keeps it"))
     found += commands(root, path, text)
     for number, line in lines_outside_code(text):
         for target in PATH.findall(line):
@@ -130,17 +144,32 @@ def audit_instructions(root, path, text):
 
 
 def scripts(root, path):
-    """The scripts of the nearest package.json, or None when that cannot be told."""
+    """The scripts of the nearest package.json, and the programs of its packages. None when that cannot be told."""
     for folder in path.parents:
         if (folder / "package.json").is_file():
             try:
-                found = json.loads((folder / "package.json").read_text(encoding="utf-8")).get("scripts", {})
-                return set(found) | {"start"}
+                data = json.loads((folder / "package.json").read_text(encoding="utf-8"))
+                packages = [p for key in ("dependencies", "devDependencies", "optionalDependencies") for p in data.get(key, {})]
+                programs = {p.split("/")[-1] for p in packages} | ({"tsc"} if "typescript" in packages else set())
+                programs |= {"playwright"} if "@playwright/test" in packages else set()
+                programs |= {p.name for p in (folder / "node_modules/.bin").glob("*")}
+                return set(data.get("scripts", {})) | {"start"}, programs
             except (AttributeError, TypeError, ValueError):
                 return None
         if folder == root:
             return None
     return None
+
+
+def make_targets(root):
+    """The targets of the Makefile, or None when they cannot be told."""
+    file = next((Path(root) / n for n in ("GNUmakefile", "makefile", "Makefile") if (Path(root) / n).is_file()), None)
+    text = file.read_text(encoding="utf-8", errors="replace") if file else ""
+    if not file:
+        return set()
+    if re.search(r"^\s*-?include\b|^[^\t#=]*%[^=]*:|^\$\(", text, re.M):
+        return None
+    return {t for line in re.findall(r"^([^\s#:=][^#:=\n]*):(?!=)", text, re.M) for t in line.split()}
 
 
 def rules(text):

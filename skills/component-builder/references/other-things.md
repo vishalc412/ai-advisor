@@ -32,7 +32,7 @@ Hand over: which variable each person sets, and that their coding agent asks onc
 
 ## Prompt
 
-Write `src/PROMPT.md`: the text, with each gap described in words, such as "the date I give you". It becomes a command that starts only by name, `/standup`, in every coding agent they use.
+Write `src/PROMPT.md`: the text, with each gap described in words, such as "the date I give you". It becomes a command that is started by name, such as `/standup`. The build prints how in each coding agent, and where it might also start by itself.
 
 ## Hook
 

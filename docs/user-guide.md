@@ -1,6 +1,6 @@
 # User guide
 
-For anyone who wants a skill, an agent, an instruction file or a lock for their coding agent. It covers version 0.9.0.
+For anyone who wants a skill, an agent, an instruction file or a lock for their coding agent. It covers version 0.9.1.
 
 - [Install](#install)
 - [Your first component](#your-first-component)
@@ -34,7 +34,7 @@ Or type the same thing inside Claude Code, one line at a time:
 /plugin install ai-advisor@ai-advisor
 ```
 
-Then restart Claude Code. To check it, run `claude plugin list` and look for `ai-advisor`, version 0.9.0, enabled.
+Then restart Claude Code. To check it, run `claude plugin list` and look for `ai-advisor`, version 0.9.1, enabled.
 
 ### Other coding agents
 
@@ -65,6 +65,8 @@ claude plugin update ai-advisor@ai-advisor
 claude plugin uninstall ai-advisor@ai-advisor
 ```
 
+Then restart Claude Code. It does not update by itself: to change that, type `/plugin`, open **Marketplaces**, select `ai-advisor` and turn auto-update on.
+
 In other coding agents, copy the folder again, or delete it.
 
 If you installed it under its old name, Crib AI Component Builder, follow the [release notes](release-notes.md#updating) instead.
@@ -88,9 +90,9 @@ You can skip the menu and simply ask. If your coding agent answers without AI Ad
 | Know-how for some tasks, in your main conversation | a skill |
 | A separate worker with limited access or its own context | an agent |
 | A short rule that matters in almost every task | an instruction file entry |
-| One task, now and then, started by hand | a prompt, which you start as `/name` |
+| One task, now and then, started by hand | a prompt that you start by name; the last message says how |
 | The same result every time, with no judgement | a script, for CI, a skill or a person |
-| Live data or actions in another system | an MCP server, connected and started once to check it |
+| Live data or actions in another system | an MCP server, connected, and tried with one real question |
 | Something that must never happen | a lock |
 | One job that needs several of these | a bundle |
 | Something the model already does well | nothing, and it tells you so |
@@ -104,7 +106,7 @@ You do not have to know which one you need. Describe the job, and AI Advisor sho
 | | Skill | Agent | Instructions | Locks |
 |---|---|---|---|---|
 | Claude Code | yes | yes | yes | yes |
-| GitHub Copilot | yes | yes | yes | yes, after you trust the folder |
+| GitHub Copilot | yes | yes | yes | yes, after you trust the folder; not yet seen working in VS Code: try it once |
 | OpenAI Codex | yes | yes | yes | yes, after you trust the lock |
 | Gemini CLI | yes | yes | yes | yes |
 | Cursor | yes | yes | yes | yes, but not yet seen working inside Cursor: try it once |
@@ -169,7 +171,7 @@ After the build, AI Advisor tries to break each lock and reports the result:
 - **A lock is not a sandbox.** A program can always put a file name together in a way the lock cannot see. For anything you cannot undo, also use something outside the project: branch protection, or a read-only account.
 - **It applies to everyone's agents in this project,** you included, unless it belongs to one agent. In Copilot, Cursor and Gemini CLI, a lock for one agent also holds for all of them.
 - **Every teammate needs `python3`.** Without it, every tool call is blocked.
-- **Cursor's lock is new.** It stops the scripted attacks, but has not been seen working inside Cursor.
+- **Nobody has seen a lock work inside Cursor or VS Code yet.** It stops the scripted attacks there. Try it once.
 - **Codex and Copilot ignore a new lock until you trust it, and do not say so.** In Codex, open `/hooks` and trust it. In Copilot, say yes when it asks to trust the folder, and add `--trust-folder` to `copilot -p`.
 - **Test it once yourself.** Ask your agent for the forbidden thing and see that it is stopped.
 
@@ -268,7 +270,7 @@ For example, 3 cases x 3 runs x 2 = 18 agent runs, plus short calls to judge the
 
 **Privacy.** AI Advisor has no server and collects nothing. Its scripts make no network calls of their own, but the trial and the comparisons send your test cases to the model through Claude Code. Past sessions are read only after your yes, on your computer, for this project only. AI Advisor hides the secrets it recognises, which is not all of them, and what it finds becomes part of your conversation with your coding agent.
 
-**To change a component,** ask AI Advisor, or edit its source in `.ai-advisor/<name>/src/` and build again. If you edit a finished file by hand, the next build stops and shows you the file. There is one exception: text inside AI Advisor's own section of a shared file, such as `AGENTS.md`, is replaced without a warning.
+**To change a component,** ask AI Advisor, or edit its source in `.ai-advisor/<name>/src/` and build again. If you edit a finished file by hand, the next build stops and shows you the file. There is one exception: text inside AI Advisor's own section of a shared file, such as `AGENTS.md`, is replaced without a warning. Tests that you sharpened by hand in `evals/` stay as you left them.
 
 **If you build for fewer coding agents than before,** the files for the others stay, and the build names them. Delete them if you no longer need them.
 
@@ -277,7 +279,8 @@ For example, 3 cases x 3 runs x 2 = 18 agent runs, plus short calls to judge the
 1. Take off its locks first, as [described above](#taking-a-lock-off).
 2. Delete the files listed in `.ai-advisor/<name>/built.json`.
 3. Delete its section in `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` or `.github/copilot-instructions.md`, if it has one.
-4. Delete `.ai-advisor/<name>/`.
+4. For an MCP server: delete its entry under `mcpServers` in `.mcp.json`, `.cursor/mcp.json` and `.gemini/settings.json`, and the block with its name in `.codex/config.toml`.
+5. Delete `.ai-advisor/<name>/`.
 
 ## When something goes wrong
 
@@ -287,6 +290,7 @@ For example, 3 cases x 3 runs x 2 = 18 agent runs, plus short calls to judge the
 | `Operation not permitted` or `EPERM` during the install | The command ran inside a coding agent's sandbox. Run it in your own terminal. |
 | The plugin is not found | Run `claude plugin marketplace update ai-advisor`, then install again. |
 | It is installed, but nothing happens | Restart Claude Code, then call `/ai-advisor:component-builder`. |
+| It behaves differently from this guide, or builds without showing options | You probably have an older version. Run `claude plugin list`, and [update](#update-or-remove). |
 | Your agent does the job without AI Advisor | Update to 0.8.0 or later, which starts much more reliably in Claude Code. If it still happens, call it by name: `/ai-advisor:component-builder`. |
 | Every tool call is blocked | `python3` is probably missing on this computer. A lock blocks when it cannot run. |
 | `Blocked: the lock … cannot read this command` | The command was too complicated to check. Ask the agent to write it more simply. |

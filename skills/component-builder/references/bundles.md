@@ -1,10 +1,10 @@
 # Bundles
 
-One job that needs several parts, such as a skill for the steps, a script for the check and a lock for the "never". One conversation, one `design.json`, one build.
+One job that needs several parts, such as a skill for the steps and a script for the check. One conversation, one `design.json`, one build.
 
 ## Is it really a bundle?
 
-Ask of each part: what fails on day one without it? If the answer is "nothing yet", leave it for later. Two parts that work beat five that nobody has tried. A lock alone needs no bundle: `never` works beside any kind.
+Ask of each part: what fails on day one without it? If the answer is "nothing yet", leave it for later. Two parts that work beat five that nobody has tried. One part plus a lock is no bundle: build that part, and add `never`.
 
 | This part of the job | Becomes |
 |---|---|
@@ -27,6 +27,6 @@ Only Claude Code loads skills into an agent by itself. For the others, name the 
 1. `design.json` with `"build": "bundle"` and `"parts": [{"name": "check-pr", "kind": "script", "job": "Fails a pull request that edits a merged migration"}, …]`.
 2. An agent's access is a choice of its own, with the topic `access <part>`.
 3. Each part goes in `src/<part>/`, with the same files as if it stood alone.
-4. `tests` for the job as a whole. `"part": "<name>"` says which part a request should start.
+4. `tests` for the job as a whole. `"part": "<name>"` names the skill or agent that a request should start; leave it out for a server or a script.
 
 A part of kind `hook` is only a reminder for one that does something: it has no builder, see [other-things.md](other-things.md).

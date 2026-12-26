@@ -61,7 +61,7 @@ Four real conversations with Claude Sonnet, held with version 0.7.2, are in `evi
 
 **The automatic comparison** was run later, on 23 December 2026, on the same cases with Sonnet. Skill: 4 of 4 runs with it, 0 of 4 without, KEEP (p = 0.029), the same as by hand. Agent: 2 of 3 with it, 0 of 3 without, NOT SETTLED; in the failed run the closing answer had no VERDICT line. The skill's first automatic run gave 1 of 3, because its checks made the judge read a shortened log in place of the saved notes. The checks now name the file. The reports are in `evidence/automatic.txt`. Round 1 was only compared by hand.
 
-To repeat the trial and comparison with your own Claude Code, add `--yes` to the `prove.py` lines in `run_demo.py`'s scenario and run the components there; the result replaces the hand runs.
+To repeat a comparison with your own Claude Code, run the demo first, then `python3 -I ../../../skills/component-builder/scripts/prove.py release-notes --yes` in `demo/.workspace/northwind/`. The demo itself keeps showing the hand runs.
 
 ## Files
 

@@ -562,8 +562,10 @@ class Upkeep(Case):
         said = audit()
         self.assertIn("runs the script lintt", said)
         self.assertEqual(said.count("is not in package.json"), 1)
-        self.write("CLAUDE.md", "\ufeff- API key: k3y-test-000000example\n")
+        self.write("CLAUDE.md", "\ufeff- API key: k3y-test-000000a1b2c3\n")
         self.assertIn("seems to contain a key", audit())
+        self.write("CLAUDE.md", "\ufeff- API key: k3y-test-000000example\n")  # says itself that it is made up
+        self.assertIn("NOTHING FOUND", audit(0))
         self.write("CLAUDE.md", "\ufeff- Keep the token: see the vault. Set `API_KEY=your-key-goes-here`\n")
         self.assertIn("NOTHING FOUND", audit(0))
         if sys.version_info >= (3, 11):
